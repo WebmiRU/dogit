@@ -189,6 +189,15 @@ func (g *Git) baseEnv() []string {
 		"HOME=", // ignore the operator's ~/.gitconfig
 		"XDG_CONFIG_HOME=",
 		"GIT_CONFIG_NOSYSTEM=1",
+		// git refuses to touch a repository whose owner differs from the caller
+		// ("dubious ownership"). The CLI entry points run as root while the
+		// server runs as "git", so that check fires on repositories both
+		// created and merely inspected across those two access paths. Every
+		// repository here lives under one tree dogit itself manages, so the
+		// whole tree is trusted, as it is on every forge.
+		"GIT_CONFIG_COUNT=1",
+		"GIT_CONFIG_KEY_0=safe.directory",
+		"GIT_CONFIG_VALUE_0=*",
 	)
 	g.env = env
 	return env

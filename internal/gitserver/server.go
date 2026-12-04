@@ -113,6 +113,10 @@ func (s *Server) Exec(
 		"DOGIT_HOOK_BINARY="+s.hookBin,
 		"GIT_TERMINAL_PROMPT=0",
 		"LC_ALL=C",
+		// All repositories live under the tree dogit manages; see gitx.baseEnv.
+		"GIT_CONFIG_COUNT=1",
+		"GIT_CONFIG_KEY_0=safe.directory",
+		"GIT_CONFIG_VALUE_0=*",
 	)
 	if user != nil {
 		cmd.Env = append(cmd.Env,

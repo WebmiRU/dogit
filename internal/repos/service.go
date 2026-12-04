@@ -116,6 +116,12 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*models.Project, 
 	if err := hooks.Install(ctx, s.git, repoDir, p.Path); err != nil {
 		return nil, err
 	}
+	// Align the repository with the repository root before anything else reads
+	// it: the server runs unprivileged, and a repository created from a root
+	// shell is unusable from that moment on.
+	if err := s.fixOwnership(repoDir); err != nil {
+		return nil, fmt.Errorf("align repository ownership: %w", err)
+	}
 	return project, nil
 }
 
@@ -204,10 +210,20 @@ func (s *Service) Move(ctx context.Context, project *models.Project, newPath str
 		if err := os.MkdirAll(parent, 0o750); err != nil {
 			return nil, fmt.Errorf("create the group directory: %w", err)
 		}
+		// The server moves repositories as the "git" user, and a group
+		// directory created from a root shell would block that.
+		if err := s.fixOwnership(parent); err != nil {
+			return nil, fmt.Errorf("align group directory ownership: %w", err)
+		}
 	}
 
 	if err := os.Rename(fromDir, toDir); err != nil {
 		return nil, fmt.Errorf("move the repository: %w", err)
+	}
+	// A move often creates a group directory first, and that directory is
+	// owned by whoever ran the command. Align before git touches the repo.
+	if err := s.fixOwnership(toDir); err != nil {
+		return nil, fmt.Errorf("align moved repository ownership: %w", err)
 	}
 
 	rollback := func(cause error) (*MoveResult, error) {
