@@ -73,9 +73,11 @@ data:
     # Registries this builder may reach over plain HTTP. Without an entry here
     # buildkitd treats every registry it has not been told about as HTTPS-only,
     # and an in-cluster registry module serving plain HTTP fails at push time
-    # with a handshake error.
+    # with a handshake error. "http" is what allows plain HTTP at all;
+    # "insecure" additionally skips certificate verification.
     {{- range $buildkitConfig }}
     [registry."{{ . }}"]
+      http = true
       insecure = true
     {{- end }}
 {{- end }}
