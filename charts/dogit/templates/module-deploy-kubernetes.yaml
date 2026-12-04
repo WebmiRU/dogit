@@ -1,5 +1,52 @@
 {{- if .Values.modules.deployKubernetes.enabled }}
 {{- $name := printf "%s-module-deploy-kubernetes" (include "dogit.fullname" .) | trunc 54 | trimSuffix "-" -}}
+{{- $serviceAccount := printf "%s-module-deploy" (include "dogit.fullname" .) | trunc 63 | trimSuffix "-" -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $serviceAccount }}
+  labels:
+    {{- include "dogit.labels" . | nindent 4 }}
+    app.kubernetes.io/component: module-deploy-kubernetes
+---
+# The module deploys into this cluster when a target says so: its settings hold
+# one row per "place", and a row may name the cluster the module itself runs in
+# instead of pasting a kubeconfig. That mode works through this service account,
+# so it needs the rights to apply a manifest and to watch a rollout finish.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $serviceAccount }}
+  labels:
+    {{- include "dogit.labels" . | nindent 4 }}
+    app.kubernetes.io/component: module-deploy-kubernetes
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "services", "configmaps", "secrets", "namespaces", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $serviceAccount }}
+  labels:
+    {{- include "dogit.labels" . | nindent 4 }}
+    app.kubernetes.io/component: module-deploy-kubernetes
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $serviceAccount }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $serviceAccount }}
+    namespace: {{ .Release.Namespace }}
+---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -39,6 +86,9 @@ spec:
         {{- include "dogit.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: module-deploy-kubernetes
     spec:
+      # Deploys into this cluster use the module's own service account, whose
+      # rights the ClusterRole above bounds to what a deployment needs.
+      serviceAccountName: {{ $serviceAccount }}
       initContainers:
         - name: registration-token
           image: {{ printf "%s:%s" .Values.image.app.repository .Values.image.app.tag | quote }}
