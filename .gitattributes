@@ -1,0 +1,5 @@
+# The container entry point and the shell scripts run on Linux, where a
+# CRLF line ending makes the kernel report "no such file or directory" for
+# the interpreter. Force LF for everything text so a checkout on Windows
+# cannot reintroduce it, regardless of the operator's core.autocrlf.
+* text=auto eol=lf
