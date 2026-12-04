@@ -184,6 +184,11 @@ func Connect(ctx context.Context, access Access) (Client, error) {
 
 // Access is how to reach one cluster.
 type Access struct {
+	// InCluster reaches the cluster the module's own pod runs in, through the
+	// ServiceAccount the deployment gave it. Nothing to store, nothing to
+	// rotate: the cluster hands the token to the pod and withdraws it when the
+	// pod is gone.
+	InCluster bool
 	// Kubeconfig is the contents of a kubeconfig, not a path to one.
 	//
 	// The contents rather than a path because a path is only true until the file
@@ -199,6 +204,16 @@ type Access struct {
 
 func restConfig(access Access) (*rest.Config, error) {
 	switch {
+	case access.InCluster:
+		// rest.InClusterConfig reads the pod's own service account token and
+		// the API address the kubelet told the pod about, so there is nothing
+		// here an operator could have mistyped and nothing to expire by hand.
+		config, err := rest.InClusterConfig()
+		if err != nil {
+			return nil, fmt.Errorf("use this pod's service account: %w", err)
+		}
+		return config, nil
+
 	case len(access.Kubeconfig) > 0:
 		// Straight from the bytes somebody pasted into a settings page.
 		//

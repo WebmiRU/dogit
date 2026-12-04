@@ -304,6 +304,20 @@ func manifest() map[string]any {
 								"below, not from here.",
 						},
 						{
+							// The other way in: the cluster the module itself
+							// runs in, reached through the pod's service
+							// account. A separate switch rather than "no
+							// kubeconfig means in-cluster", because a row
+							// somebody has not finished is not a decision.
+							"key":         "in_cluster",
+							"label":       "This cluster",
+							"type":        "bool",
+							"description": "This place is the cluster the module itself runs in, reached " +
+								"through its own service account: nothing to paste, nothing to rotate. " +
+								"The account needs the rights to apply the manifests and to watch a " +
+								"rollout finish.",
+						},
+						{
 							"key":   "kubeconfig",
 							"label": "Kubeconfig",
 							// A multi-line field rather than a password box: a kubeconfig is a

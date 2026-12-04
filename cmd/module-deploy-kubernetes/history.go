@@ -552,6 +552,12 @@ func allClusters(settings map[string]any) ([]Cluster, error) {
 // Cluster is one place this module may deploy to.
 type Cluster struct {
 	Name string `json:"name"`
+	// InCluster says this place is the cluster the module itself runs in.
+	//
+	// It is a flag rather than being inferred from an empty kubeconfig, because
+	// an empty kubeconfig can also be a row somebody has not finished filling
+	// in, and deploying from either of those must not do the same thing.
+	InCluster bool `json:"in_cluster"`
 	// Kubeconfig is the file's contents, not a path to it.
 	//
 	// The contents, and marked secret, because a kubeconfig is a credential and a path
@@ -644,6 +650,9 @@ func (c Cluster) use() bool {
 
 // Connect builds a client for a cluster, or says why it cannot.
 func (c Cluster) Connect(ctx context.Context) (k8s.Client, error) {
+	if c.InCluster {
+		return k8s.Connect(ctx, k8s.Access{InCluster: true})
+	}
 	if strings.TrimSpace(c.Kubeconfig) == "" {
 		return nil, fmt.Errorf("cluster %q has no kubeconfig, so there is no way in", c.Name)
 	}
