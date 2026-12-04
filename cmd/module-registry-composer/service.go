@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -677,11 +678,11 @@ func (s *service) stats(ctx context.Context) map[string]any {
 	summary, err := s.repo.summary(ctx)
 	if err == nil {
 		reading["extra"] = map[string]any{
-			"cached_packages": summary.Packages,
-			"cached_versions": summary.Versions,
-			"cached_archives": summary.Archives,
-			"cached_archive_bytes": summary.ArchiveBytes,
-			"storage_backend": settingString(s.effectiveSettings(ctx), "storage_backend", "filesystem"),
+			"cached_packages":      strconv.FormatInt(summary.Packages, 10),
+			"cached_versions":      strconv.FormatInt(summary.Versions, 10),
+			"cached_archives":      strconv.FormatInt(summary.Archives, 10),
+			"cached_archive_bytes": strconv.FormatInt(summary.ArchiveBytes, 10),
+			"storage_backend":      settingString(s.effectiveSettings(ctx), "storage_backend", "filesystem"),
 		}
 	}
 	return reading

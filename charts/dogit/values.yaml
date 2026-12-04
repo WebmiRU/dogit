@@ -161,6 +161,11 @@ modules:
         tag: rootless
         pullPolicy: IfNotPresent
       maxParallelism: 2
+      # Registries the builder may reach over plain HTTP, which is what an
+      # in-cluster registry module publishes on. buildkitd refuses a scheme-less
+      # or http address without this, so a push "fails" with a TLS handshake
+      # error that reads like a certificate problem.
+      insecureRegistries: []
       resources:
         requests:
           cpu: 250m

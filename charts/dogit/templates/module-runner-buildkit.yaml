@@ -2,6 +2,7 @@
 {{- $name := printf "%s-module-runner" (include "dogit.fullname" .) | trunc 54 | trimSuffix "-" -}}
 {{- $stateName := printf "%s-state" $name | trunc 63 | trimSuffix "-" -}}
 {{- $secretName := default (printf "%s-certs" $name) .Values.modules.runner.tls.existingSecret -}}
+{{- $buildkitConfig := .Values.modules.runner.buildkit.insecureRegistries -}}
 {{- if not .Values.modules.runner.tls.existingSecret }}
 {{- $existing := lookup "v1" "Secret" .Release.Namespace $secretName }}
 {{- if $existing }}
@@ -58,6 +59,26 @@ spec:
   {{- with .Values.modules.runner.persistence.storageClassName }}
   storageClassName: {{ . | quote }}
   {{- end }}
+{{- if $buildkitConfig }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-buildkit-config
+  labels:
+    {{- include "dogit.labels" . | nindent 4 }}
+    app.kubernetes.io/component: module-runner-buildkit
+data:
+  buildkitd.toml: |
+    # Registries this builder may reach over plain HTTP. Without an entry here
+    # buildkitd treats every registry it has not been told about as HTTPS-only,
+    # and an in-cluster registry module serving plain HTTP fails at push time
+    # with a handshake error.
+    {{- range $buildkitConfig }}
+    [registry."{{ . }}"]
+      insecure = true
+    {{- end }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -210,6 +231,10 @@ spec:
             - /certs/tls.crt
             - --tlskey
             - /certs/tls.key
+            {{- if $buildkitConfig }}
+            - --config
+            - /etc/buildkit/buildkitd.toml
+            {{- end }}
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000
@@ -230,6 +255,11 @@ spec:
             - name: buildkit-certs
               mountPath: /certs
               readOnly: true
+            {{- if $buildkitConfig }}
+            - name: buildkit-config
+              mountPath: /etc/buildkit
+              readOnly: true
+            {{- end }}
           resources:
             {{- toYaml .Values.modules.runner.buildkit.resources | nindent 12 }}
           livenessProbe:
@@ -358,6 +388,11 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 1Mi
+        {{- if $buildkitConfig }}
+        - name: buildkit-config
+          configMap:
+            name: {{ $name }}-buildkit-config
+        {{- end }}
         - name: buildkit-cert-source
           secret:
             secretName: {{ $secretName }}
