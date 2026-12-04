@@ -24,8 +24,13 @@ rules:
   - apiGroups: ["apps"]
     resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Secrets and services are written: the module puts an imagePullSecret into the
+  # namespace before the first rollout, and a manifest may declare a Service.
   - apiGroups: [""]
-    resources: ["pods", "pods/log", "services", "configmaps", "secrets", "namespaces", "events"]
+    resources: ["secrets", "services"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "configmaps", "namespaces", "events"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["networking.k8s.io"]
     resources: ["ingresses"]
