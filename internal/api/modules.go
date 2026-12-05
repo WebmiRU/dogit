@@ -1096,10 +1096,11 @@ func (s *Server) handleGetModuleSettings(w http.ResponseWriter, r *http.Request)
 	// and what stops a save from writing down every inherited row as if it had been
 	// decided here.
 	var inherited map[string]json.RawMessage
+	var inheritedOrigins map[string]string
 	if noLevelsAbove {
 		inherited = map[string]json.RawMessage{}
 	} else {
-		inherited, err = s.store.Integrations().SettingsFor(r.Context(), integration.ID,
+		inherited, inheritedOrigins, err = s.store.Integrations().SettingsForWithOrigins(r.Context(), integration.ID,
 			inheritedGroup, inheritedProject, integration.Capabilities.Settings)
 	}
 	if err != nil {
@@ -1135,6 +1136,12 @@ func (s *Server) handleGetModuleSettings(w http.ResponseWriter, r *http.Request)
 	// based on whether two values happen to be equal.
 	resolved := inheritedSettings(effective, integration.Capabilities.Settings)
 	publicOrigins := map[string]string{}
+	publicInheritedOrigins := map[string]string{}
+	for key := range inheritedSettings(inherited, integration.Capabilities.Settings) {
+		if origin, ok := inheritedOrigins[key]; ok {
+			publicInheritedOrigins[key] = origin
+		}
+	}
 	for key := range resolved {
 		if origin, ok := origins[key]; ok {
 			publicOrigins[key] = origin
@@ -1173,6 +1180,7 @@ func (s *Server) handleGetModuleSettings(w http.ResponseWriter, r *http.Request)
 		"deploy_registries": deployRegistries,
 		"resolved": resolved,
 		"origins": publicOrigins,
+		"inherited_origins": publicInheritedOrigins,
 		"scope":    scopeType,
 		"settings": at,
 		"own": redactSettings(own, declared, func(key string) (models.SettingSpec, bool) {
