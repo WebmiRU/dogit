@@ -727,6 +727,33 @@ function own(place: Place): Record<string, unknown> {
 }
 
 /**
+ * Removes a place this project added.
+ *
+ * Only a place that is this project's own row: an inherited place is the
+ * module's or the instance's, and the only thing this project may say about it
+ * is that it is not in use here — a switch, not a deletion. Removed at once
+ * rather than waiting for a Save, the same bargain the switches make: a thing
+ * you do is something you can see happen.
+ */
+async function removePlace(place: Place) {
+  if (!place.ours || saving.value || !props.canManage) return
+  const before = places.value
+  saving.value = place.name
+  error.value = ''
+  try {
+    await save(before.filter((one) => one !== place))
+    notify(`${place.name} is no longer a place of this project`, { type: 'success', timer: 5 })
+    await load()
+  } catch (caught) {
+    places.value = before
+    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    notify(error.value, { type: 'error', timer: 0 })
+  } finally {
+    saving.value = ''
+  }
+}
+
+/**
  * Adds a place of this project's own.
  *
  * Below the list rather than inside one place's settings: a place is a row of the list,
