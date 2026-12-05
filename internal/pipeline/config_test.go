@@ -543,3 +543,31 @@ stages:
 		t.Fatalf("stage order = %q, want %q", got, want)
 	}
 }
+
+func TestNamedBuildOutputsCanUseRegistryDefaults(t *testing.T) {
+	config, err := Parse([]byte(`
+stages:
+  build:
+    nginx:
+      context: nginx
+      dockerfile: Dockerfile
+      no_cache: true
+    api:
+      context: api
+      dockerfile: Dockerfile
+  deploy:
+    module: kubernetes
+    target: demo
+    manifests: [k8s/deployment.yaml]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs := config.NamedBuildOutputs()
+	if len(outputs) != 2 || outputs[0].Name != "nginx" || outputs[1].Name != "api" {
+		t.Fatalf("unexpected outputs: %+v", outputs)
+	}
+	if outputs[0].Build["no_cache"] != true {
+		t.Fatal("no_cache was not preserved")
+	}
+}
