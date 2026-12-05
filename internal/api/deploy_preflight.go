@@ -156,9 +156,15 @@ func validateManifestYAML(file, body string) error {
 // validateNamedBuildOutput checks required build fields and confirms that its Dockerfile and
 // context directory exist in the repository commit the pipeline is running against.
 func validateNamedBuildOutput(output pipeline.BuildOutputSpec, files map[string]struct{}) error {
-	image, ok := output.Build["image"].(string)
-	if !ok || strings.TrimSpace(image) == "" {
-		return fmt.Errorf("stages.build.%s.image must be a non-empty string", output.Name)
+	if value, exists := output.Build["image"]; exists {
+		if image, ok := value.(string); !ok || strings.TrimSpace(image) == "" {
+			return fmt.Errorf("stages.build.%s.image must be a non-empty string", output.Name)
+		}
+	}
+	if value, exists := output.Build["no_cache"]; exists {
+		if _, ok := value.(bool); !ok {
+			return fmt.Errorf("stages.build.%s.no_cache must be a boolean", output.Name)
+		}
 	}
 
 	contextDir := "."
