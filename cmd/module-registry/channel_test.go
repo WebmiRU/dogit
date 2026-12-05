@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"testing"
 	"strings"
+	"testing"
 	"time"
 )
 
@@ -233,5 +233,22 @@ func TestTheChallengeNamesTheAddressClientsCanReach(t *testing.T) {
 func TestOneAddressMeansTheInternalOne(t *testing.T) {
 	if got := clientEndpoint("http://module-registry:8091", ""); got != "http://module-registry:8091" {
 		t.Errorf("with no public address the client was sent to %q", got)
+	}
+}
+
+func TestTagResolutionRejectsAnotherProjectsImage(t *testing.T) {
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/resolve") {
+			t.Error("authorization must not proceed after an ownership mismatch")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte(`{"project":"other/project"}`))
+	}))
+	defer core.Close()
+	reg := &registry{core: &coreClient{baseURL: core.URL, token: "module-token"}}
+	_, refusal := reg.resolveTag(context.Background(), "my/project", "other/project/api", "v1", "pull-token")
+	if refusal == nil || refusal.status != http.StatusForbidden {
+		t.Fatalf("cross-project tag lookup was not refused: %+v", refusal)
 	}
 }
