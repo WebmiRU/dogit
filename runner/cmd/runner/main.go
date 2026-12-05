@@ -591,10 +591,12 @@ func buildImage(ctx context.Context, cfg *config, client *core.Client, job *jobs
 	// BuildKit emits exporter vertices while Solve is running. Keep the build arrow active
 	// until export/push has actually started; a Dockerfile failure must not look like a push
 	// that is hanging.
+	noCache, _ := build["no_cache"].(bool)
 	currentPhase := buildPhase
 	result, err := built.Build(ctx, builder.Request{
 		ContextDir: filepath.Join(jobs.Directory(cfg.workspace, job.ProjectPath), contextDir),
-		Dockerfile: filepath.Join(contextDir, dockerfile),
+		Dockerfile: filepath.ToSlash(filepath.Clean(dockerfile)),
+		NoCache:    noCache,
 		Target:     stringOf(build, "target"),
 		Args:       buildArgs(build, claimed.Variables),
 		Image:      image,

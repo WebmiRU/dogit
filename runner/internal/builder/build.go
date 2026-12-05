@@ -44,6 +44,7 @@ type Request struct {
 	// rather than assuming a root Dockerfile is deliberate: a project that keeps its build
 	// somewhere else should not need its layout flattened to be buildable.
 	Dockerfile string
+	NoCache    bool
 	Target     string
 	Args       map[string]string
 
@@ -135,6 +136,9 @@ func (c *Client) Build(ctx context.Context, request Request, onProgress func(Pro
 	// No Close to defer: fsutil.FS is Walk and Open and nothing else.
 
 	attributes := map[string]string{"filename": request.Dockerfile}
+	if request.NoCache {
+		attributes["no-cache"] = ""
+	}
 	if request.Target != "" {
 		attributes["target"] = request.Target
 	}
