@@ -263,8 +263,9 @@ func manifest() map[string]any {
 				"label": "Registry",
 				"type":  "registry",
 				"inheritable": true,
-				"inherited_note": "the group's — this project did not choose one of its own",
+				"inherited_note": "Inherited from the level above",
 				"show_if": map[string]any{"key": "registry_source", "in": []string{"own"}},
+				"scope_override": map[string]any{"key": "registry_source", "in": []string{"own"}},
 				"description": "Which registry this level's images are named under and pushed to, " +
 					"and which its clusters pull from. It has to be named: an empty row is refused " +
 					"with a sentence saying so, rather than deployed from wherever the image happened " +
