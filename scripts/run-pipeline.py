@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Trigger the complete Dogit pipeline of an existing project and wait for deploy.
+
+Copy this file into a Dogit project, or invoke it from that project's directory.
+Set DOGIT_TOKEN to a personal access token or enter it at the hidden prompt.
+"""
+import argparse
+import getpass
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlsplit
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Never forward a personal token to a redirect target.
+        return None
+
+
+def git(*args):
+    result = subprocess.run(["git", *args], text=True, capture_output=True)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def project_from_origin(origin, host):
+    if "://" in origin:
+        remote = urlsplit(origin)
+        if remote.hostname != host:
+            return ""
+        path = remote.path
+    else:
+        match = re.fullmatch(r"(?:[^@/:]+@)?([^/:]+):(.+)", origin)
+        if not match or match[1] != host:
+            return ""
+        path = match[2]
+    path = path.strip("/")
+    if path.startswith("git/"):
+        path = path[4:]
+    if path.endswith(".git"):
+        path = path[:-4]
+    return path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", default=os.environ.get("DOGIT_URL", "https://code47.ru"))
+    parser.add_argument("--project", default=os.environ.get("DOGIT_PROJECT"),
+                        help="Project path or UUID; defaults to the current Git origin.")
+    parser.add_argument("--ref", help="Branch/tag to run; defaults to current local branch or server default.")
+    parser.add_argument("--timeout", type=int, default=900, help="Seconds to wait for pipeline completion.")
+    parser.add_argument("--no-wait", action="store_true", help="Start and print URL without waiting.")
+    parser.add_argument("--allow-build-only", action="store_true", help="Allow success without a completed deploy job.")
+    args = parser.parse_args()
+    base = args.url.rstrip("/")
+    parsed = urlsplit(base)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
+        parser.error("--url must be an HTTPS origin without credentials or path.")
+    project_ref = args.project or project_from_origin(git("remote", "get-url", "origin"), parsed.hostname)
+    if not project_ref:
+        parser.error("Cannot infer the Dogit project from origin; specify --project.")
+    token = os.environ.get("DOGIT_TOKEN") or getpass.getpass("Dogit personal access token: ")
+    if not token.strip():
+        parser.error("A personal access token is required.")
+    opener = build_opener(NoRedirect())
+
+    def request(method, path, body=None):
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = Request(base + "/api/v1" + path, data=data, method=method,
+                      headers={"Authorization": "Bearer " + token.strip(),
+                               "Accept": "application/json", "Content-Type": "application/json"})
+        with opener.open(req, timeout=30) as response:
+            return json.load(response)
+
+    project = request("GET", "/projects/" + quote(project_ref, safe=""))["project"]
+    project_id = quote(str(project["id"]), safe="")
+    project_path = project.get("path") or project_ref
+    ref = args.ref or git("branch", "--show-current") or project.get("default_branch") or "main"
+    route = "/projects/" + project_id + "/pipelines"
+    print("Triggering", project_path, "ref", ref, "(server commit, not local changes)", flush=True)
+    pipeline = request("POST", route, {"ref": ref})["pipeline"]
+    iid = int(pipeline["iid"])
+    url = base + "/p/" + quote(project_path, safe="/") + "/-/pipelines/" + str(iid)
+    print("Pipeline:", url, flush=True)
+    if args.no_wait:
+        return 0
+    deadline = time.monotonic() + args.timeout
+    previous = None
+    while time.monotonic() < deadline:
+        snapshot = request("GET", route + "/" + str(iid))
+        state = snapshot["pipeline"]["status"]
+        jobs = snapshot.get("jobs", [])
+        current = (state, tuple((job.get("name"), job.get("status")) for job in jobs))
+        if current != previous:
+            print("Pipeline", state, "|", " | ".join(
+                str(job.get("name")) + ": " + str(job.get("status")) for job in jobs), flush=True)
+            previous = current
+        if state not in ("pending", "running", "created", "queued"):
+            if state != "success":
+                return 1
+            deploy_jobs = [job for job in jobs if job.get("stage") == "deploy"]
+            if not args.allow_build_only and (not deploy_jobs or any(
+                    job.get("status") != "success" for job in deploy_jobs)):
+                print("Pipeline did not complete every deploy job.", file=sys.stderr)
+                return 1
+            print("Pipeline completed successfully.", flush=True)
+            return 0
+        time.sleep(2)
+    print("Local wait timed out; pipeline continues on Dogit:", url, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except HTTPError as error:
+        print("Dogit API HTTP", error.code, error.read(2048).decode("utf-8", errors="replace"), file=sys.stderr)
+        sys.exit(1)
+    except (URLError, OSError, ValueError, KeyError) as error:
+        print("Pipeline command failed:", error, file=sys.stderr)
+        sys.exit(1)
