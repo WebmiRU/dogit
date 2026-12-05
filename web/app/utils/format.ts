@@ -52,7 +52,7 @@ export function timeAgo(value: string | Date | undefined | null): string {
   if (Number.isNaN(date.getTime())) return ''
 
   const seconds = Math.round((Date.now() - date.getTime()) / 1000)
-  if (seconds < 45) return 'just now'
+  if (seconds < 45) return 'только что'
 
   const units: [Intl.RelativeTimeFormatUnit, number][] = [
     ['minute', 60],
@@ -71,7 +71,7 @@ export function timeAgo(value: string | Date | undefined | null): string {
     }
   }
 
-  const formatter = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+  const formatter = new Intl.RelativeTimeFormat('ru', { numeric: 'auto' })
   return formatter.format(-Math.round(seconds / size), unit)
 }
 

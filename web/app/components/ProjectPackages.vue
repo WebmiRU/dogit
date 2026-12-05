@@ -417,7 +417,9 @@ function shortDigest(digest: string) {
         <div class="title">
           <h2 class="packages-section-title" style="margin: 0">Образы</h2>
           <p class="page-subtitle">
-            <span v-if="tagCount">{{ needle ? `${foundTags} из ${tagCount}` : tagCount }} {{ (needle ? foundTags : tagCount) === 1 ? 'тег' : 'тегов' }} · {{ formatBytes(totalBytes) }}</span>
+            <span v-if="tagCount">{{ needle ? `${foundTags} из ${tagCount}` : tagCount }} {{
+              (needle ? foundTags : tagCount) === 1 ? 'тег' : 'тегов'
+            }} · {{ formatBytes(totalBytes) }}</span>
             <span v-else>Ещё ничего не отправлено.</span>
           </p>
         </div>

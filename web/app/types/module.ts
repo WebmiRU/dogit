@@ -205,10 +205,10 @@ export interface UninstallLogLine {
 
 /** Wording for a job's state, in the terms an administrator thinks in. */
 export const uninstallStatusText: Record<UninstallStatus, string> = {
-  queued: 'Starting',
-  running: 'Running',
-  done: 'Finished',
-  failed: 'Failed',
-  stalled: 'Stopped talking',
-  interrupted: 'Outcome unknown',
+  queued: 'Запуск',
+  running: 'Выполняется',
+  done: 'Завершено',
+  failed: 'Не удалось',
+  stalled: 'Связь потеряна',
+  interrupted: 'Исход неизвестен',
 }

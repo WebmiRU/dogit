@@ -104,16 +104,16 @@ export interface PipelineJob {
 
 /** What a status means, in the terms somebody watching a build cares about. */
 export const statusText: Record<PipelineStatus | JobStatus, string> = {
-  pending: 'Waiting',
-  running: 'Running',
-  success: 'Passed',
-  failed: 'Failed',
-  canceled: 'Canceled',
-  interrupted: 'Interrupted',
-  skipped: 'Skipped',
-  refused: 'Refused',
-  superseded: 'Superseded',
-  abandoned: 'Abandoned',
+  pending: 'Ожидает',
+  running: 'Выполняется',
+  success: 'Пройден',
+  failed: 'Не удалось',
+  canceled: 'Отменён',
+  interrupted: 'Прерван',
+  skipped: 'Пропущен',
+  refused: 'Отклонён',
+  superseded: 'Замещён',
+  abandoned: 'Заброшен',
 }
 
 /**
