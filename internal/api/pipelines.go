@@ -456,6 +456,23 @@ func imageNameForJob(job *store.Job, credentials map[string]any) string {
 	return strings.TrimSpace(name)
 }
 
+// namedBuildImage picks one image per output, without requiring the project to
+// hard-code the host of the registry it inherits.
+func namedBuildImage(base string, job *store.Job) (string, error) {
+	if name, ok := job.Build["image"].(string); ok && strings.TrimSpace(name) != "" {
+		return strings.TrimSpace(name), nil
+	}
+	output, _ := job.Build["__dogit_output_name"].(string)
+	if output == "" {
+		return base, nil
+	}
+	suffix := strings.ToLower(strings.ReplaceAll(output, "_", "-"))
+	if !validImageComponent(suffix) {
+		return "", errBadRequestf("build output %q needs a valid Docker repository component or an explicit image", output)
+	}
+	return base + "/" + suffix, nil
+}
+
 // variablesFor is what a run's scripts are told about the run itself.
 //
 // Written here rather than in the runner because the runner is told the answer, not
@@ -1151,8 +1168,18 @@ func (s *Server) registryCredentialsFor(r *http.Request, job *store.Job) (map[st
 		return nil, err
 	}
 
+	// The registry resolves ownership from the instance naming rule. A named
+	// output must be generated from that same rule, not a local override.
+	namingSettings := settings
+	output, _ := job.Build["__dogit_output_name"].(string)
+	if output != "" {
+		namingSettings, err = s.store.Integrations().SettingsFor(r.Context(), registry.ID, nil, nil, registry.Capabilities.Settings)
+		if err != nil {
+			return nil, err
+		}
+	}
 	template := ""
-	if raw, ok := settings["image_name_template"]; ok {
+	if raw, ok := namingSettings["image_name_template"]; ok {
 		_ = json.Unmarshal(raw, &template)
 	}
 	if template == "" {
@@ -1177,6 +1204,31 @@ func (s *Server) registryCredentialsFor(r *http.Request, job *store.Job) (map[st
 		address, _ = modulehost.BaseURL(s.cfg.PublicHost, registry.Capabilities.Routing)
 	}
 
+	base := imageNameFor(template, project.Path, jobRef(job))
+	if output != "" {
+		base = imageNameFor(template, project.Path, "")
+	}
+	image, err := namedBuildImage(registryHost(address)+"/"+base, job)
+	if err != nil {
+		return nil, err
+	}
+	if output != "" {
+		name, ok := strings.CutPrefix(image, registryHost(address)+"/")
+		if !ok {
+			return nil, errBadRequestf("build output %q must use the selected registry %s", output, registryHost(address))
+		}
+		projects, err := s.store.Projects().ListAll(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		paths := make([]string, 0, len(projects))
+		for _, candidate := range projects {
+			paths = append(paths, candidate.Path)
+		}
+		if registryImageOwner(template, name, paths) != project.Path {
+			return nil, errBadRequestf("build output %q has an image outside this project's registry namespace, or its ownership is ambiguous: %s", output, name)
+		}
+	}
 	return map[string]any{
 		"url":          strings.TrimRight(address, "/"),
 		"internal_url": strings.TrimRight(registry.Endpoint, "/"),
@@ -1184,7 +1236,7 @@ func (s *Server) registryCredentialsFor(r *http.Request, job *store.Job) (map[st
 		// push to. A bare name is Docker Hub's: docker reads everything before the
 		// first slash as a registry, and an unqualified name means the public one,
 		// whatever the client happens to be logged in to.
-		"image":      registryHost(address) + "/" + imageNameFor(template, project.Path, jobRef(job)),
+		"image":      image,
 		"token":      token,
 		"expires_in": int((2 * time.Hour).Seconds()),
 	}, nil
