@@ -322,6 +322,12 @@ type SettingSpec struct {
 	// the core refuses such a spec rather than shipping a field that can never appear.
 	ShowIf *SettingCondition `json:"show_if,omitempty"`
 
+	// ScopeOverride is an optional local selector for a scalar override. When this
+	// scope explicitly selects a matching value it owns the setting, even if the
+	// value is absent (resolved as null). Other explicit selections inherit and
+	// ignore any dormant local value. No selector preserves ordinary inheritance.
+	ScopeOverride *SettingCondition `json:"scope_override,omitempty"`
+
 	// InheritedNote is what is drawn instead of the control, when this setting carries a
 	// value from the level above and this level has not chosen one of its own.
 	//
