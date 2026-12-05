@@ -1425,14 +1425,17 @@ func (s *Server) readDeployManifests(ctx context.Context, repoDir, sha string,
 		if path == "" {
 			continue
 		}
-		body, apiVersion, kind, name, err := s.readManifest(ctx, repoDir, sha, path)
+		documents, err := s.readManifest(ctx, repoDir, sha, path)
 		if err != nil {
 			return nil, err
 		}
-		log("  manifest:  %s (%s/%s)\n", path, kind, name)
-		manifests = append(manifests, deployManifest{
-			APIVersion: apiVersion, Kind: kind, Name: name, Path: path, Body: body,
-		})
+		for _, document := range documents {
+			log("  manifest:  %s (%s/%s)\n", path, document.Kind, document.Name)
+			manifests = append(manifests, deployManifest{
+				APIVersion: document.APIVersion, Kind: document.Kind,
+				Name: document.Name, Path: path, Body: document.Body,
+			})
+		}
 	}
 	return manifests, nil
 }
@@ -1445,12 +1448,17 @@ func (s *Server) readDeploySteps(ctx context.Context, repoDir, sha string,
 	out := make([]deployStep, 0, len(steps))
 	for _, step := range steps {
 		if path := strings.TrimSpace(step.Manifest); path != "" {
-			body, apiVersion, kind, name, err := s.readManifest(ctx, repoDir, sha, path)
+			documents, err := s.readManifest(ctx, repoDir, sha, path)
 			if err != nil {
 				return nil, err
 			}
-			log("  %s: %s (%s/%s)\n", phaseWord(len(out)), path, kind, name)
-			out = append(out, deployStep{APIVersion: apiVersion, Kind: kind, Name: name, Body: body})
+			for _, document := range documents {
+				log("  %s: %s (%s/%s)\n", phaseWord(len(out)), path, document.Kind, document.Name)
+				out = append(out, deployStep{
+					APIVersion: document.APIVersion, Kind: document.Kind,
+					Name: document.Name, Body: document.Body,
+				})
+			}
 			continue
 		}
 
@@ -1519,29 +1527,96 @@ func deployTimeoutSeconds(Timeout string) int {
 	return int(parsed.Seconds())
 }
 
-// readManifest reads one manifest from the repository and says what it is.
+// readManifest reads one manifest file from the repository and says what each
+// document in it is.
 //
-// The kind and name are read out of the file rather than configured, so the log line
-// describes what is actually going to be applied. A log that said "applying
-// k8s/deployment.yaml" and the cluster disagreed would leave somebody reading the
-// wrong file.
-func (s *Server) readManifest(ctx context.Context, repoDir, sha, path string) (
-	body string, apiVersion, kind, name string, err error) {
-
+// A file may hold several documents separated by '---': a Service in front of
+// the Deployment it exposes is how kubectl writes them and how people write
+// them too. Returning one entry per document keeps the log honest ("applying
+// Service sandbox-demo" rather than the file's first document) and is what
+// makes the module apply all of them instead of the first one and none of
+// the rest.
+//
+// The kind and name are read out of the document rather than configured, so
+// the log line describes what is actually going to be applied. A log that
+// said "applying k8s/deployment.yaml" and the cluster disagreed would leave
+// somebody reading the wrong file.
+func (s *Server) readManifest(ctx context.Context, repoDir, sha, path string) ([]manifestDocument, error) {
 	contents, _, _, err := s.git.CatFile(ctx, repoDir, sha, path)
 	if err != nil {
-		return "", "", "", "", fmt.Errorf("%s is not in this repository at %s", path, shortSHA(sha))
+		return nil, fmt.Errorf("%s is not in this repository at %s", path, shortSHA(sha))
 	}
 
-	// Only enough of a YAML document to answer "what is this". A manifest can use
-	// anchors and multi-document streams, and pulling in a full YAML parser to read
-	// three header fields would be a dependency the core does not otherwise have.
-	apiVersion, kind, name = manifestIdentity(string(contents))
-	if kind == "" {
-		return "", "", "", "", fmt.Errorf(
-			"%s does not say what it is: a manifest has to begin with apiVersion and kind", path)
+	documents := splitYAMLDocuments(string(contents))
+	if len(documents) == 0 {
+		return nil, fmt.Errorf("%s has no YAML document in it", path)
 	}
-	return string(contents), apiVersion, kind, name, nil
+
+	out := make([]manifestDocument, 0, len(documents))
+	for index, document := range documents {
+		// Only enough of a YAML document to answer "what is this". A manifest can use
+		// anchors and multi-document streams, and pulling in a full YAML parser to read
+		// three header fields would be a dependency the core does not otherwise have.
+		apiVersion, kind, name := manifestIdentity(document)
+		if kind == "" {
+			return nil, fmt.Errorf(
+				"%s: document %d does not say what it is: a manifest has to begin with apiVersion and kind",
+				path, index+1)
+		}
+		out = append(out, manifestDocument{
+			Body: document, APIVersion: apiVersion, Kind: kind, Name: name,
+		})
+	}
+	return out, nil
+}
+
+// manifestDocument is one YAML document of a manifest file, with the identity
+// the log and the rollout tracking need.
+type manifestDocument struct {
+	Body       string
+	APIVersion string
+	Kind       string
+	Name       string
+}
+
+// splitYAMLDocuments cuts a manifest file on its document separators.
+//
+// A separator is a line that is exactly "---", as the YAML spec writes it;
+// anything else — a comment, an indented line, a quoted string — is content.
+// Documents that are nothing after trimming are dropped: a leading separator
+// is normal, and an empty one in the middle is nobody's deployment.
+func splitYAMLDocuments(body string) []string {
+	documents := []string{}
+	current := strings.Builder{}
+
+ flush := func() {
+		// Comments are not objects, so a document that is nothing but them is
+		// as empty as the gap between two separators.
+		text := strings.TrimSpace(current.String())
+		onlyComments := true
+		for _, line := range strings.Split(text, "\n") {
+			if trimmed := strings.TrimSpace(line); trimmed != "" && !strings.HasPrefix(trimmed, "#") {
+				onlyComments = false
+				break
+			}
+		}
+		if text != "" && !onlyComments {
+			documents = append(documents, text)
+		}
+		current.Reset()
+	}
+
+	for _, line := range strings.Split(body, "\n") {
+		if strings.TrimSpace(line) == "---" {
+			flush()
+			continue
+		}
+		current.WriteString(line)
+		current.WriteString("\n")
+	}
+	flush()
+
+	return documents
 }
 
 // manifestIdentity is the apiVersion, kind, namespace and name at the top of a

@@ -84,3 +84,40 @@ kind: Namespace
 		t.Errorf("a namespace was given the name %q; it has none", name)
 	}
 }
+
+// A manifest file usually holds more than one document: a Service in front of
+// the Deployment it exposes. Every document has to survive, because the module
+// applies one object per entry and the rest of the file would otherwise never
+// reach the cluster.
+func TestMultiDocumentManifestsAreSplit(t *testing.T) {
+	file := `apiVersion: v1
+kind: Service
+metadata:
+  name: www
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: www
+---
+# a trailing separator, and a document that is nothing but a comment
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: www
+`
+
+	documents := splitYAMLDocuments(file)
+	if len(documents) != 3 {
+		t.Fatalf("read %d documents, want 3: %q", len(documents), documents)
+	}
+	for _, document := range documents {
+		if _, kind, _ := manifestIdentity(document); kind == "" {
+			t.Errorf("a document lost its kind: %q", document)
+		}
+	}
+	if _, kind, name := manifestIdentity(documents[1]); kind != "Deployment" || name != "www" {
+		t.Errorf("the second document was read as %s/%s, want Deployment/www", kind, name)
+	}
+}

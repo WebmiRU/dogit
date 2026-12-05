@@ -68,22 +68,26 @@ func (s *Server) validateBuildImageReferences(ctx context.Context, repoDir, sha 
 
 	for _, spec := range config.Deploys {
 		for _, path := range spec.Manifests {
-			body, _, _, _, err := s.readManifest(ctx, repoDir, sha, path)
+			documents, err := s.readManifest(ctx, repoDir, sha, path)
 			if err != nil {
 				return err
 			}
-			if err := check(path, body); err != nil {
-				return err
+			for _, document := range documents {
+				if err := check(path, document.Body); err != nil {
+					return err
+				}
 			}
 		}
 		for _, step := range append(append([]pipeline.DeployStep{}, spec.Pre...), spec.Post...) {
 			if path := strings.TrimSpace(step.Manifest); path != "" {
-				body, _, _, _, err := s.readManifest(ctx, repoDir, sha, path)
+				documents, err := s.readManifest(ctx, repoDir, sha, path)
 				if err != nil {
 					return err
 				}
-				if err := check(path, body); err != nil {
-					return err
+				for _, document := range documents {
+					if err := check(path, document.Body); err != nil {
+						return err
+					}
 				}
 			}
 			if step.Image != "" && len(outputs) > 0 {
