@@ -1081,7 +1081,9 @@ func buildAndPush(ctx context.Context, cfg config, workspace string,
 	for _, name := range names {
 		args = append(args, "-t", image+":"+name)
 	}
-	args = append(args, "-f", filepathJoin(workspace, file), workspace)
+	if noCache, _ := build["no_cache"].(bool); noCache {
+		args = append(args, "--no-cache")
+	}
 	// Provenance off.
 	//
 	// BuildKit attaches a record of how an image was built and pushes it beside the
@@ -1092,9 +1094,7 @@ func buildAndPush(ctx context.Context, cfg config, workspace string,
 	if buildFlagKnown(cfg, "--provenance") {
 		args = append(args, "--provenance=false")
 	}
-	if contextPath != "." {
-		args[len(args)-1] = filepathJoin(workspace, contextPath)
-	}
+	args = append(args, "-f", filepathJoin(workspace, contextPath, file), filepathJoin(workspace, contextPath))
 
 	// Two things at once from one stream: the log for whoever is watching, and a
 	// short tail for the error message. A build that fails says why in its last few
