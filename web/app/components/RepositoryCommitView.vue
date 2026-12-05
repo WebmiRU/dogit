@@ -24,7 +24,7 @@ async function load() {
       `/projects/${props.projectId}/repository/commits/${props.sha}/diff`,
     )
   } catch (caught) {
-    loadError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    loadError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     loading.value = false
   }
@@ -37,7 +37,7 @@ watch(() => props.sha, load)
 
 <template>
   <div>
-    <div v-if="loading" class="spinner">Loading commit…</div>
+    <div v-if="loading" class="spinner">Загрузка коммита…</div>
     <div v-else-if="loadError" class="alert alert-error">{{ loadError }}</div>
 
     <template v-else-if="commit && diff">
@@ -45,7 +45,7 @@ watch(() => props.sha, load)
         <div class="card-body">
           <h2 class="page-title" style="font-size: 16px">{{ commit.commit.subject }}</h2>
           <p class="muted" style="margin: 6px 0 0">
-            {{ commit.commit.author_name }} committed {{ timeAgo(commit.commit.timestamp) }} ·
+            {{ commit.commit.author_name }} сделал коммит {{ timeAgo(commit.commit.timestamp) }} ·
             <span class="sha mono">{{ commit.commit.sha.slice(0, 10) }}</span>
             <span v-for="branch in commit.branches" :key="branch" class="badge">{{ branch }}</span>
           </p>
@@ -59,12 +59,12 @@ watch(() => props.sha, load)
 
       <div class="card">
         <div class="toolbar repository-toolbar">
-          <strong>{{ diff.stats.files_changed }} files changed</strong>
+          <strong>{{ diff.stats.files_changed }} файлов изменено</strong>
           <span class="stat-add">+{{ diff.stats.additions }}</span>
           <span class="stat-del">−{{ diff.stats.deletions }}</span>
         </div>
 
-        <div v-if="diff.files.length === 0" class="empty">No file changes.</div>
+        <div v-if="diff.files.length === 0" class="empty">Нет изменений в файлах.</div>
 
         <DiffFile
           v-for="change in diff.files"

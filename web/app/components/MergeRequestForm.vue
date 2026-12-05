@@ -73,7 +73,7 @@ async function submit() {
     emit('created', response.merge_request)
     open.value = false
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     submitting.value = false
   }
@@ -84,21 +84,21 @@ async function submit() {
   <section class="mr-create">
     <button class="btn btn-primary mr-open" type="button" @click="open = !open">
       <span class="mr-open-icon" aria-hidden="true">{{ open ? '×' : '+' }}</span>
-      {{ open ? 'Cancel' : 'New merge request' }}
+      {{ open ? 'Отмена' : 'Новый запрос на слияние' }}
     </button>
 
     <div v-if="open" class="mr-panel">
       <header class="mr-heading">
         <nav class="mr-breadcrumb" aria-label="Breadcrumb">
-          <NuxtLink :to="`/p/${projectPath}/-/merge_requests`">Merge requests</NuxtLink>
+          <NuxtLink :to="`/p/${projectPath}/-/merge_requests`">Запросы на слияние</NuxtLink>
           <span aria-hidden="true">/</span>
-          <span>New merge request</span>
+          <span>Новый запрос на слияние</span>
         </nav>
         <div class="mr-heading-main">
           <div class="mr-heading-icon" aria-hidden="true">⇄</div>
           <div>
-            <h2>New merge request</h2>
-            <p>Compare branches and propose your changes for review.</p>
+            <h2>Новый запрос на слияние</h2>
+            <p>Сравните ветви и предложите свои изменения на рецензирование.</p>
           </div>
         </div>
       </header>
@@ -106,7 +106,7 @@ async function submit() {
       <div v-if="error" class="alert alert-error mr-error" role="alert">
         <span class="mr-error-icon" aria-hidden="true">!</span>
         <div>
-          <strong>Could not create merge request</strong>
+          <strong>Не удалось создать запрос на слияние</strong>
           <p>{{ error }}</p>
         </div>
       </div>
@@ -117,20 +117,20 @@ async function submit() {
             <div class="mr-branch-heading">
               <span class="mr-branch-symbol source" aria-hidden="true">↗</span>
               <div>
-                <h3>Source branch</h3>
-                <p>The changes you want to bring in</p>
+                <h3>Ветвь-источник</h3>
+                <p>Изменения, которые вы хотите перенести</p>
               </div>
             </div>
-            <label for="mr-source">From</label>
+            <label for="mr-source">Из</label>
             <select id="mr-source" v-model="source" required>
-              <option value="" disabled>Select source branch</option>
+              <option value="" disabled>Выберите ветвь-источник</option>
               <option v-for="branch in candidates" :key="branch.name" :value="branch.name">
                 {{ branch.name }}
               </option>
             </select>
             <div class="mr-branch-foot">
               <span class="mr-dot source-dot" />
-              <span>{{ source || 'Choose a source branch' }}</span>
+              <span>{{ source || 'Выберите ветвь-источник' }}</span>
             </div>
           </section>
 
@@ -142,11 +142,11 @@ async function submit() {
             <div class="mr-branch-heading">
               <span class="mr-branch-symbol target" aria-hidden="true">↙</span>
               <div>
-                <h3>Target branch</h3>
-                <p>The branch that receives the changes</p>
+                <h3>Целевая ветвь</h3>
+                <p>Ветвь, которая получает изменения</p>
               </div>
             </div>
-            <label for="mr-target">Into</label>
+            <label for="mr-target">В</label>
             <select id="mr-target" v-model="target" required>
               <option v-for="branch in branches" :key="branch.name" :value="branch.name">
                 {{ branch.name }}
@@ -154,17 +154,17 @@ async function submit() {
             </select>
             <div class="mr-branch-foot">
               <span class="mr-dot target-dot" />
-              <span>{{ target || 'Choose a target branch' }}</span>
-              <span v-if="target === props.defaultBranch" class="mr-default">Default</span>
+              <span>{{ target || 'Выберите целевую ветвь' }}</span>
+              <span v-if="target === props.defaultBranch" class="mr-default">По умолчанию</span>
             </div>
           </section>
         </div>
 
         <div v-if="!branches.length" class="mr-notice">
-          No branches are available yet. Push a branch to the repository before opening a merge request.
+          Доступных ветвей пока нет. Отправьте ветвь в репозиторий перед созданием запроса на слияние.
         </div>
         <div v-else-if="!candidates.length" class="mr-notice">
-          You need at least two different branches to open a merge request.
+          Для создания запроса на слияние нужны минимум две разные ветви.
         </div>
 
         <div class="mr-divider" />
@@ -172,42 +172,42 @@ async function submit() {
         <div class="mr-details-layout">
           <section class="mr-details">
             <div class="mr-section-title">
-              <h3>Merge request details</h3>
-              <p>Give reviewers enough context to understand the change.</p>
+              <h3>Детали запроса на слияние</h3>
+              <p>Дайте рецензентам достаточно контекста, чтобы понять изменение.</p>
             </div>
             <div class="field">
-              <label for="mr-title">Title <span class="required">*</span></label>
+              <label for="mr-title">Заголовок <span class="required">*</span></label>
               <input
                 id="mr-title"
                 v-model="title"
-                :placeholder="titlePlaceholder || 'Describe the change'"
+                :placeholder="titlePlaceholder || 'Опишите изменение'"
                 maxlength="255"
                 required
               />
-              <p class="mr-hint">A short, specific summary works best.</p>
+              <p class="mr-hint">Короткое конкретное описание работает лучше всего.</p>
             </div>
             <div class="field">
-              <label for="mr-description">Description <span class="optional">Optional</span></label>
+              <label for="mr-description">Описание <span class="optional">Необязательно</span></label>
               <textarea
                 id="mr-description"
                 v-model="description"
                 rows="8"
-                placeholder="What does this change, and why? Add context or testing notes for reviewers."
+                placeholder="Что меняется и почему? Добавьте контекст или заметки о тестировании для рецензентов."
               />
             </div>
           </section>
 
           <aside class="mr-options">
             <div class="mr-section-title">
-              <h3>Merge options</h3>
-              <p>Choose how the commits are recorded.</p>
+              <h3>Параметры слияния</h3>
+              <p>Выберите, как будут записаны коммиты.</p>
             </div>
             <label class="mr-squash">
               <input v-model="squash" type="checkbox" />
               <span class="mr-check-custom" aria-hidden="true" />
               <span class="mr-squash-copy">
-                <strong>Squash commits</strong>
-                <small>Combine the source branch commits into one commit when merging.</small>
+                <strong>Объединить коммиты</strong>
+                <small>Объединить коммиты ветви-источника в один коммит при слиянии.</small>
               </span>
             </label>
           </aside>
@@ -216,11 +216,11 @@ async function submit() {
         <footer class="mr-actions">
           <div class="mr-action-note">
             <span class="mr-action-lock" aria-hidden="true">↳</span>
-            Changes will be reviewed before they are merged.
+            Изменения будут проверены перед слиянием.
           </div>
           <div class="mr-action-buttons">
             <button class="btn" type="button" :disabled="submitting" @click="open = false">
-              Cancel
+              Отмена
             </button>
             <button
               class="btn btn-primary mr-submit"
@@ -228,7 +228,7 @@ async function submit() {
               :disabled="submitting || !source || !target || source === target || !branches.length"
             >
               <span v-if="!submitting" aria-hidden="true">＋</span>
-              {{ submitting ? 'Creating…' : 'Create merge request' }}
+              {{ submitting ? 'Создание…' : 'Создать запрос на слияние' }}
               <span v-if="!submitting" class="mr-submit-arrow" aria-hidden="true">→</span>
             </button>
           </div>

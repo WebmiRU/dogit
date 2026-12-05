@@ -55,13 +55,13 @@ const tabNames = computed(() => [
 ])
 
 const tabTitles: Record<string, string> = {
-  overview: 'Overview',
-  images: 'Images',
-  packages: 'Packages',
-  notifications: 'Notifications',
-  deployments: 'Deployments',
-  settings: 'Settings',
-  removal: 'Removal',
+  overview: 'Обзор',
+  images: 'Образы',
+  packages: 'Пакеты',
+  notifications: 'Уведомления',
+  deployments: 'Развёртывания',
+  settings: 'Настройки',
+  removal: 'Удаление',
 }
 
 // Links are not broken by a rename. This tab was called "Options" while it was being
@@ -96,7 +96,7 @@ async function load(quiet = false) {
     stats.value = statsAnswer.latest ?? null
     series.value = statsAnswer.series ?? []
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -123,7 +123,7 @@ async function setEnabled(enabled: boolean) {
     await api.put(`/modules/${moduleId.value}/state`, { enabled })
     await load()
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     busy.value = false
   }
@@ -139,14 +139,14 @@ const storageFraction = computed(() => {
 
 <template>
   <div>
-    <div v-if="loading" class="spinner">Loading…</div>
+    <div v-if="loading" class="spinner">Загрузка…</div>
     <div v-else-if="error && !module" class="alert alert-error">{{ error }}</div>
 
     <template v-else-if="module">
       <div class="repo-head">
         <div class="title">
           <p class="crumb">
-            <NuxtLink to="/admin/modules">Modules</NuxtLink>
+            <NuxtLink to="/admin/modules">Модули</NuxtLink>
           </p>
           <h1 class="page-title">{{ module.name }}</h1>
           <p class="page-subtitle mono">{{ module.kind }} · v{{ module.module_version || '?' }}</p>
@@ -157,15 +157,15 @@ const storageFraction = computed(() => {
           :disabled="busy"
           @click="setEnabled(!module.enabled)"
         >
-          {{ module.enabled ? 'Forbid' : 'Allow' }}
+          {{ module.enabled ? 'Запретить' : 'Разрешить' }}
         </button>
       </div>
 
       <div v-if="error" class="alert alert-error">{{ error }}</div>
       <div v-if="!module.enabled" class="alert alert-warning">
-        This module is forbidden: the core no longer tells it who is calling, so it
-        cannot let anyone in. Nothing was deleted, and allowing it again restores
-        the previous state exactly.
+        Этот модуль запрещён: ядро больше не сообщает ему, кто обращается, поэтому
+        он никого не пропустит. Ничего не удалено, и повторное разрешение вернёт
+        предыдущее состояние в точности.
       </div>
 
       <nav class="tabs">
@@ -183,31 +183,31 @@ const storageFraction = computed(() => {
 
       <section v-if="tab === 'overview'">
         <dl class="facts">
-          <dt>Status</dt>
+          <dt>Статус</dt>
           <dd>
             <span class="badge" :class="module.status === 'online' ? 'badge-green' : 'badge-neutral'">
               {{ module.status }}
             </span>
-            <span v-if="!module.enabled" class="badge badge-warning">Forbidden</span>
+            <span v-if="!module.enabled" class="badge badge-warning">Запрещён</span>
           </dd>
 
-          <dt>Address</dt>
+          <dt>Адрес</dt>
           <dd>
             <template v-if="module.public_url">
               <span class="mono">{{ module.public_url }}</span>
-              <span class="badge">{{ module.dedicated_host ? 'its own name' : 'under this instance' }}</span>
+              <span class="badge">{{ module.dedicated_host ? 'своё имя' : 'внутри этого экземпляра' }}</span>
             </template>
             <span v-else class="muted">
-              not published — reachable only inside the network
+              не опубликован — доступен только внутри сети
             </span>
           </dd>
 
-          <dt>Endpoint</dt>
+          <dt>Конечная точка</dt>
           <dd class="mono">{{ module.endpoint }}</dd>
 
-          <dt>Last seen</dt>
+          <dt>Последнее подключение</dt>
           <dd>
-            {{ module.last_seen_at ? timeAgo(module.last_seen_at) : 'never' }}
+            {{ module.last_seen_at ? timeAgo(module.last_seen_at) : 'никогда' }}
             <span v-if="module.last_seen_at" class="muted">· {{ formatDate(module.last_seen_at) }}</span>
           </dd>
 
@@ -215,37 +215,43 @@ const storageFraction = computed(() => {
                only one of them is about whether the module is there: a module can be
                answering over HTTP and hold no channel at all, and it can hold a channel
                while its heartbeat is stale. -->
-          <dt>Channel</dt>
+          <dt>Канал</dt>
           <dd>
             <span class="badge" :class="module.channel_connections ? 'badge-green' : 'badge-warning'">
               {{ module.channel_connections || 0 }}
-              {{ module.channel_connections === 1 ? 'connection' : 'connections' }}
+              {{
+                module.channel_connections === 1
+                  ? 'подключение'
+                  : module.channel_connections < 5
+                    ? 'подключения'
+                    : 'подключений'
+              }}
             </span>
             <span v-if="module.channel_pending_commands" class="muted">
-              · {{ module.channel_pending_commands }} waiting to be delivered
+              · {{ module.channel_pending_commands }} ожидает доставки
             </span>
           </dd>
 
-          <dt v-if="storageFraction !== null">Storage</dt>
+          <dt v-if="storageFraction !== null">Хранилище</dt>
           <dd v-if="storageFraction !== null">
-            {{ formatBytes(stats!.storage_used_bytes) }} of
+            {{ formatBytes(stats!.storage_used_bytes) }} из
             {{ formatBytes(stats!.storage_total_bytes) }}
             <span
               class="badge"
               :class="storageFraction > 0.9 ? 'badge-danger' : storageFraction > 0.7 ? 'badge-warning' : 'badge-green'"
             >
-              {{ Math.round(storageFraction * 100) }}% used
+              {{ Math.round(storageFraction * 100) }}% занято
             </span>
           </dd>
 
-          <dt>Scopes</dt>
+          <dt>Области</dt>
           <dd>
             <span v-for="scope in module.scopes" :key="scope" class="badge">{{ scope }}</span>
-            <span v-if="!module.scopes?.length" class="muted">none declared</span>
+            <span v-if="!module.scopes?.length" class="muted">не объявлены</span>
           </dd>
         </dl>
 
-        <h2 class="mod-section-title">Reported</h2>
+        <h2 class="mod-section-title">Сообщённые данные</h2>
         <ModuleStats :stats="stats" :series="series" />
       </section>
 
@@ -261,7 +267,7 @@ const storageFraction = computed(() => {
       <section v-else-if="tab === 'notifications'">
         <p class="muted">
           {{ module.manifest?.target?.description
-            || 'One row per place this module writes to. Everything here is inherited by every group and project that has not changed it.' }}
+            || 'Одна строка на каждое место, куда этот модуль пишет. Всё здесь наследуется каждой группой и проектом, которые не изменили это.' }}
         </p>
 
         <ModuleTargets
@@ -276,10 +282,10 @@ const storageFraction = computed(() => {
            only those — a module with no rows has nothing here to say. -->
       <section v-else-if="tab === 'places'" class="card">
         <div class="card-body">
-          <h3>{{ module.manifest?.target?.title || 'Where this module may act' }}</h3>
+          <h3>{{ module.manifest?.target?.title || 'Где этот модуль может действовать' }}</h3>
           <p class="muted">
             {{ module.manifest?.target?.description
-              || 'One row per place this module acts on. Everything here is inherited by every group and project that has not changed it.' }}
+              || 'Одна строка на каждое место, на которое этот модуль действует. Всё здесь наследуется каждой группой и проектом, которые не изменили это.' }}
           </p>
           <!-- The module's own kind, not the default. The list asks for rows of one
                kind of module: left to itself it asks about notifications, and a page
@@ -297,7 +303,7 @@ const storageFraction = computed(() => {
       <!-- What this module is configured with, at every scope it is configured at. -->
       <section v-else-if="tab === 'settings'">
         <div v-if="!module.manifest?.settings?.length" class="card empty">
-          This module declared no settings.
+          Этот модуль не объявил настроек.
         </div>
 
         <!-- The same form the group and project pages use.
@@ -310,7 +316,7 @@ const storageFraction = computed(() => {
               :module="module"
               scope="instance"
               :can-edit="true"
-              note="These are the instance-wide values. Group and project scopes override them and are configured on the group or project page."
+              note="Это значения для всего экземпляра. Области группы и проекта переопределяют их и настраиваются на странице группы или проекта."
             />
           </div>
         </div>

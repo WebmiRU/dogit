@@ -59,7 +59,7 @@ onMounted(async () => {
     form.note = answer.note
     form.enabled = answer.enabled
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -107,7 +107,7 @@ async function save() {
     }
     await navigateTo('/registry/docker')
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     saving.value = false
   }
@@ -118,8 +118,8 @@ async function remove() {
   // Named out loud, because this button is next to Save and beside Delete, and the three
   // of them do three different things to the same record.
   const reg = loaded.value
-  const which = reg ? ` ${reg.name || reg.url}` : ' this registry'
-  if (!confirm(`Delete${which}? This removes the record only — nothing inside the registry is touched.`)) {
+  const which = reg ? ` ${reg.name || reg.url}` : ' этот реестр'
+  if (!confirm(`Удалить${which}? Это удаляет только саму запись — содержимое реестра не затрагивается.`)) {
     return
   }
   removing.value = true
@@ -128,7 +128,7 @@ async function remove() {
     await api.delete(`/registry/docker/${props.registryId}`)
     await navigateTo('/registry/docker')
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     removing.value = false
   }
@@ -140,95 +140,95 @@ async function remove() {
     <div class="repo-head">
       <div class="title">
         <h1 class="page-title" style="margin: 0">
-          {{ editing ? 'Registry' : 'New registry' }}
+          {{ editing ? 'Реестр' : 'Новый реестр' }}
         </h1>
         <p class="page-subtitle">
-          <NuxtLink to="/registry/docker">Registries</NuxtLink>
+          <NuxtLink to="/registry/docker">Реестры</NuxtLink>
           <template v-if="editing"> · Docker</template>
         </p>
       </div>
-      <button class="btn" type="button" @click="navigateTo('/registry/docker')">Back</button>
+      <button class="btn" type="button" @click="navigateTo('/registry/docker')">Назад</button>
     </div>
 
     <div v-if="!user?.is_admin" class="alert alert-info">
-      This page requires administrator rights.
+      Эта страница требует прав администратора.
     </div>
 
     <template v-else>
       <div v-if="error" class="alert alert-error">{{ error }}</div>
-      <div v-if="loading" class="spinner">Loading…</div>
+      <div v-if="loading" class="spinner">Загрузка…</div>
 
       <form v-else class="card registry-docker-form" @submit.prevent="save">
         <div class="card-body">
           <div class="field">
-            <label for="url">Address</label>
+            <label for="url">Адрес</label>
             <input
               id="url"
               v-model="form.url"
-              placeholder="registry.example.com:5000, or 192.168.1.103:8091"
+              placeholder="registry.example.com:5000 или 192.168.1.103:8091"
               required
             />
             <p class="hint">
-              Host with a port if it has one, and a path if the registry is served under
-              one. Whether the name resolves is not checked here.
+              Хост с портом, если он есть, и путь, если реестр обслуживается по пути.
+              Разрешается ли имя, здесь не проверяется.
             </p>
           </div>
 
           <div class="field">
-            <label for="name">Name</label>
-            <input id="name" v-model="form.name" placeholder="internal mirror" />
-            <p class="hint">For you. The list falls back to the address when this is empty.</p>
+            <label for="name">Имя</label>
+            <input id="name" v-model="form.name" placeholder="внутреннее зеркало" />
+            <p class="hint">Для вас. Если поле пусто, в списке показывается адрес.</p>
           </div>
 
           <div class="field">
-            <label for="login">Login</label>
+            <label for="login">Логин</label>
             <input id="login" v-model="form.login" autocomplete="off" />
           </div>
 
           <div class="field">
-            <label for="password">Password</label>
+            <label for="password">Пароль</label>
             <input
               id="password"
               v-model="form.password"
               type="password"
               autocomplete="new-password"
-              :placeholder="loaded?.has_password ? 'a password is set' : 'none'"
+              :placeholder="loaded?.has_password ? 'пароль задан' : 'нет'"
             />
             <p class="hint">
               <template v-if="loaded?.has_password">
-                Stored and never shown here. Leave this empty to keep it.
+                Хранится и здесь не показывается. Оставьте поле пустым, чтобы сохранить его.
               </template>
-              <template v-else>Left empty if the registry needs no credential.</template>
+              <template v-else>Остаётся пустым, если реестру не нужны учётные данные.</template>
             </p>
             <label v-if="loaded?.has_password && !form.password" class="checkbox">
               <input v-model="clearPassword" type="checkbox" />
-              Remove the stored password when I save
+              Удалить сохранённый пароль при сохранении
             </label>
           </div>
 
           <div class="field">
             <label class="checkbox">
               <input v-model="form.insecure_tls" type="checkbox" />
-              Do not check the certificate (a self-signed registry)
+              Не проверять сертификат (самоподписанный реестр)
             </label>
             <label class="checkbox">
               <input v-model="form.enabled" type="checkbox" />
-              In use
+              Используется
             </label>
           </div>
 
           <div class="field">
-            <label for="note">Note</label>
+            <label for="note">Примечание</label>
             <textarea id="note" v-model="form.note" rows="2" />
           </div>
 
           <div v-if="removingPassword" class="alert alert-info">
-            The stored password will be removed when you save.
+            Сохранённый пароль будет удалён при сохранении.
           </div>
 
           <div class="docker-actions">
             <button class="btn btn-primary" type="submit" :disabled="saving">
-              {{ saving ? 'Saving…' : editing ? 'Save' : 'Add registry' }}
+              {{ saving ? 'Сохранение…' : editing ? 'Сохранить' : 'Добавить реестр' }}
             </button>
             <button
               v-if="editing"
@@ -237,7 +237,7 @@ async function remove() {
               :disabled="removing"
               @click="remove"
             >
-              {{ removing ? 'Deleting…' : 'Delete' }}
+              {{ removing ? 'Удаление…' : 'Удалить' }}
             </button>
           </div>
         </div>

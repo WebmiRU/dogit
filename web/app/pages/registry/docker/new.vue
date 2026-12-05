@@ -7,7 +7,7 @@
  * behaviour can differ from the edit one, and here it differs in exactly one way: nothing
  * is behind it yet.
  */
-useHead({ title: 'New registry' })
+useHead({ title: 'Новый реестр' })
 </script>
 
 <template>

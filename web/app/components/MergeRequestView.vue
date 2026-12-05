@@ -54,7 +54,7 @@ async function load() {
     const encoded = projectPath.value.split('/').map(encodeURIComponent).join('/')
     const details = await api.get<{ project: PageProject }>(`/projects/${encoded}`)
     if (!details.project) {
-      throw new Error('the project could not be read')
+      throw new Error('проект не удалось прочитать')
     }
     project.value = details.project
 
@@ -84,11 +84,11 @@ async function load() {
         files.value = diff.files ?? []
         stats.value = diff.stats ?? null
       } catch (caught) {
-        diffError.value = caught instanceof ApiError ? caught.message : 'the diff could not be loaded'
+        diffError.value = caught instanceof ApiError ? caught.message : 'различия не удалось загрузить'
       }
     }
   } catch (caught) {
-    loadError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    loadError.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -106,47 +106,47 @@ watch(() => [projectPath.value, iid.value], load)
  */
 const mergeState = computed(() => {
   const request = mr.value
-  if (!request) return { label: 'Merge', enabled: false, reason: '' }
+  if (!request) return { label: 'Слить', enabled: false, reason: '' }
 
   if (request.state === 'merged') {
-    return { label: 'Merged', enabled: false, reason: '' }
+    return { label: 'Слит', enabled: false, reason: '' }
   }
   if (request.state === 'closed') {
-    return { label: 'Reopen', enabled: true, reason: '' }
+    return { label: 'Открыть заново', enabled: true, reason: '' }
   }
   if (request.is_draft) {
-    return { label: 'Draft', enabled: false, reason: 'Mark this merge request ready before merging.' }
+    return { label: 'Черновик', enabled: false, reason: 'Отметьте этот запрос на слияние готовым перед слиянием.' }
   }
   if (request.pipeline_required && request.source_pipeline_status !== 'success') {
     const failed = request.source_pipeline_status === 'failed'
     return {
-      label: failed ? 'Pipeline failed' : 'Waiting for pipeline',
+      label: failed ? 'Пайплайн завершился неудачей' : 'Ожидание пайплайна',
       enabled: false,
       reason: failed
-        ? 'The latest pipeline on the source branch failed. A successful pipeline is required before merging.'
-        : 'A successful pipeline on the source branch is required before merging.',
+        ? 'Последний пайплайн в ветви-источнике завершился неудачей. Для слияния требуется успешный пайплайн.'
+        : 'Для слияния требуется успешный пайплайн в ветви-источнике.',
     }
   }
   if (request.has_conflicts) {
     // The button stays disabled because the conflict has to be answered first;
     // the resolver below is what makes it answerable without a local clone.
     return {
-      label: 'Merge',
+      label: 'Слить',
       enabled: false,
-      reason: 'The branches conflict. Choose what each file should contain below, then merge.',
+      reason: 'Ветви конфликтуют. Выберите ниже, что должен содержать каждый файл, затем слейте.',
     }
   }
   if (request.merge_status === 'up_to_date') {
     return {
-      label: 'Nothing to merge',
+      label: 'Нечего сливать',
       enabled: false,
-      reason: 'The target branch already contains everything from the source branch.',
+      reason: 'Целевая ветвь уже содержит всё из ветви-источника.',
     }
   }
   if (request.merge_status === 'can_fast_forward') {
-    return { label: 'Merge (fast-forward)', enabled: true, reason: '' }
+    return { label: 'Слить (перемотка)', enabled: true, reason: '' }
   }
-  return { label: 'Merge', enabled: true, reason: '' }
+  return { label: 'Слить', enabled: true, reason: '' }
 })
 
 async function merge() {
@@ -158,7 +158,7 @@ async function merge() {
     })
     await load()
   } catch (caught) {
-    actionError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    actionError.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     working.value = ''
   }
@@ -171,7 +171,7 @@ async function markReady() {
     await api.put(`/projects/${project.value?.id}/merge_requests/${iid.value}`, { is_draft: false })
     await load()
   } catch (caught) {
-    actionError.value = caught instanceof ApiError ? caught.message : 'the request could not be marked ready'
+    actionError.value = caught instanceof ApiError ? caught.message : 'запрос не удалось отметить готовым'
   } finally {
     working.value = ''
   }
@@ -184,7 +184,7 @@ async function changeState(state: 'opened' | 'closed') {
     await api.put(`/projects/${project.value?.id}/merge_requests/${iid.value}/state`, { state })
     await load()
   } catch (caught) {
-    actionError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    actionError.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     working.value = ''
   }
@@ -196,15 +196,15 @@ const statusText = computed(() => {
   if (!request) return ''
   switch (request.merge_status) {
     case 'conflicts':
-      return 'Has conflicts'
+      return 'Есть конфликты'
     case 'can_fast_forward':
-      return 'Ready to merge, no merge commit needed'
+      return 'Готов к слиянию, коммит слияния не нужен'
     case 'can_merge':
-      return 'Ready to merge'
+      return 'Готов к слиянию'
     case 'up_to_date':
-      return 'Nothing to merge'
+      return 'Нечего сливать'
     case 'branches_gone':
-      return 'The branches are gone'
+      return 'Ветви удалены'
     default:
       return request.state
   }
@@ -227,7 +227,7 @@ async function addComment() {
     notes.value.push(response.note)
     comment.value = ''
   } catch (caught) {
-    actionError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    actionError.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     commenting.value = false
   }
@@ -241,7 +241,7 @@ const patch = computed(() => {
 
 <template>
   <div>
-    <div v-if="loading" class="spinner">Loading merge request…</div>
+    <div v-if="loading" class="spinner">Загрузка запроса на слияние…</div>
     <div v-else-if="loadError" class="alert alert-error">{{ loadError }}</div>
 
     <template v-else-if="mr">
@@ -249,12 +249,12 @@ const patch = computed(() => {
         <div class="title">
           <h1 class="page-title">
             <span class="mono">!{{ mr.iid }}</span> {{ mr.title }}
-            <span v-if="mr.is_draft" class="badge state-draft">Draft</span>
+            <span v-if="mr.is_draft" class="badge state-draft">Черновик</span>
             <span class="badge" :class="`state-${mr.state}`">{{ mr.state }}</span>
           </h1>
           <p class="page-subtitle">
-            {{ mr.author_name || mr.author_username }} wants to merge
-            <span class="mono">{{ mr.source_branch }}</span> into
+            {{ mr.author_name || mr.author_username }} хочет слить
+            <span class="mono">{{ mr.source_branch }}</span> в
             <span class="mono">{{ mr.target_branch }}</span>
             <span>· {{ timeAgo(mr.created_at) }}</span>
           </p>
@@ -268,7 +268,7 @@ const patch = computed(() => {
             :disabled="!!working"
             @click="markReady"
           >
-            {{ working === 'ready' ? 'Updating…' : 'Mark ready' }}
+            {{ working === 'ready' ? 'Обновление…' : 'Отметить готовым' }}
           </button>
           <button
             class="btn btn-primary"
@@ -277,7 +277,7 @@ const patch = computed(() => {
             :title="mergeState.reason"
             @click="mr?.state === 'closed' ? changeState('opened') : merge()"
           >
-            {{ working && working !== 'ready' ? 'Working…' : mergeState.label }}
+            {{ working && working !== 'ready' ? 'Выполнение…' : mergeState.label }}
           </button>
           <button
             v-if="mr.state === 'opened'"
@@ -286,7 +286,7 @@ const patch = computed(() => {
             :disabled="!!working"
             @click="changeState('closed')"
           >
-            Close
+            Закрыть
           </button>
         </div>
       </div>
@@ -299,9 +299,9 @@ const patch = computed(() => {
       <div style="display: grid; grid-template-columns: 1fr 320px; gap: 20px; align-items: start">
         <div>
           <div class="card" style="margin-bottom: 16px">
-            <div class="card-header"><strong>Description</strong></div>
+            <div class="card-header"><strong>Описание</strong></div>
             <div class="card-body">
-              <p v-if="!mr.description" class="muted">No description.</p>
+              <p v-if="!mr.description" class="muted">Нет описания.</p>
               <p v-for="(line, index) in patch" :key="index" class="mr-line">{{ line.text }}</p>
             </div>
           </div>
@@ -316,9 +316,9 @@ const patch = computed(() => {
 
           <div class="card" style="margin-bottom: 16px">
             <div class="card-header">
-              <strong>Changes</strong>
+              <strong>Изменения</strong>
               <span v-if="stats" class="muted" style="margin-left: 8px; font-weight: 400">
-                {{ stats.files_changed }} {{ stats.files_changed === 1 ? 'file' : 'files' }},
+                {{ stats.files_changed }} {{ stats.files_changed === 1 ? 'файл' : 'файлов' }},
                 <span class="add">+{{ stats.additions }}</span>
                 <span class="del">−{{ stats.deletions }}</span>
               </span>
@@ -326,10 +326,10 @@ const patch = computed(() => {
             <div class="card-body">
               <div v-if="diffError" class="alert">{{ diffError }}</div>
               <div v-else-if="branchesGone" class="muted">
-                The branches are gone, so there is no diff to show. What was merged is
-                already part of the target branch.
+                Ветви удалены, поэтому различия не показать. То, что было слито,
+                уже является частью целевой ветви.
               </div>
-              <div v-else-if="files.length === 0" class="muted">No changes to show.</div>
+              <div v-else-if="files.length === 0" class="muted">Нет изменений для показа.</div>
               <!-- A merge request is read through its diff, so it opens
                    expanded; the commit view is the one that collapses files. -->
               <DiffFile v-for="change in files" :key="change.path" :change="change" />
@@ -337,9 +337,9 @@ const patch = computed(() => {
           </div>
 
           <div class="card">
-            <div class="card-header"><strong>Comments</strong></div>
+            <div class="card-header"><strong>Комментарии</strong></div>
             <div class="card-body">
-              <div v-if="notes.length === 0" class="muted">No comments yet.</div>
+              <div v-if="notes.length === 0" class="muted">Комментариев пока нет.</div>
               <div v-for="note in notes" :key="note.id" class="note">
                 <div class="meta">
                   <strong>{{ note.author_name || note.author_username }}</strong>
@@ -349,9 +349,9 @@ const patch = computed(() => {
               </div>
 
               <form class="comment-form" @submit.prevent="addComment">
-                <textarea v-model="comment" rows="3" placeholder="Leave a comment" />
+                <textarea v-model="comment" rows="3" placeholder="Оставить комментарий" />
                 <button class="btn btn-primary" type="submit" :disabled="commenting || !comment.trim()">
-                  {{ commenting ? 'Posting…' : 'Comment' }}
+                  {{ commenting ? 'Отправка…' : 'Комментарий' }}
                 </button>
               </form>
             </div>
@@ -359,44 +359,44 @@ const patch = computed(() => {
         </div>
 
         <aside class="card">
-          <div class="card-header"><strong>Details</strong></div>
+          <div class="card-header"><strong>Детали</strong></div>
           <div class="card-body">
             <dl class="details">
-              <dt>Source</dt>
+              <dt>Источник</dt>
               <dd>
                 <NuxtLink class="mono" :to="repoViewUrl(projectPath, 'tree', mr.source_branch)">
                   {{ mr.source_branch }}
                 </NuxtLink>
               </dd>
-              <dt>Target</dt>
+              <dt>Цель</dt>
               <dd>
                 <NuxtLink class="mono" :to="repoViewUrl(projectPath, 'tree', mr.target_branch)">
                   {{ mr.target_branch }}
                 </NuxtLink>
               </dd>
-              <dt>Status</dt>
+              <dt>Статус</dt>
               <dd>{{ statusText }}</dd>
-              <dt v-if="mr.pipeline_required">Pipeline</dt>
-              <dd v-if="mr.pipeline_required">{{ mr.source_pipeline_status || 'No pipeline run yet' }}</dd>
-              <dt v-if="mr.assignee_id">Assignee</dt>
+              <dt v-if="mr.pipeline_required">Пайплайн</dt>
+              <dd v-if="mr.pipeline_required">{{ mr.source_pipeline_status || 'Пайплайн ещё не запускался' }}</dd>
+              <dt v-if="mr.assignee_id">Исполнитель</dt>
               <dd v-if="mr.assignee_id">{{ mr.assignee_id }}</dd>
-              <dt v-if="mr.reviewer_id">Reviewer</dt>
+              <dt v-if="mr.reviewer_id">Рецензент</dt>
               <dd v-if="mr.reviewer_id">{{ mr.reviewer_id }}</dd>
-              <dt v-if="mr.milestone">Milestone</dt>
+              <dt v-if="mr.milestone">Этап</dt>
               <dd v-if="mr.milestone">{{ mr.milestone }}</dd>
-              <dt v-if="mr.labels?.length">Labels</dt>
+              <dt v-if="mr.labels?.length">Метки</dt>
               <dd v-if="mr.labels?.length">{{ mr.labels.join(', ') }}</dd>
-              <dt v-if="mr.diff_stats">Changes</dt>
+              <dt v-if="mr.diff_stats">Изменения</dt>
               <dd v-if="mr.diff_stats">
-                {{ mr.diff_stats.files_changed }} files,
+                {{ mr.diff_stats.files_changed }} файлов,
                 <span class="add">+{{ mr.diff_stats.additions }}</span>
                 <span class="del">−{{ mr.diff_stats.deletions }}</span>
               </dd>
-              <dt v-if="mr.merged_at">Merged</dt>
+              <dt v-if="mr.merged_at">Слито</dt>
               <dd v-if="mr.merged_at">
-                {{ mr.merged_by_name || 'someone' }} · {{ timeAgo(mr.merged_at) }}
+                {{ mr.merged_by_name || 'неизвестно кем' }} · {{ timeAgo(mr.merged_at) }}
               </dd>
-              <dt v-if="mr.merge_commit_sha">Commit</dt>
+              <dt v-if="mr.merge_commit_sha">Коммит</dt>
               <dd v-if="mr.merge_commit_sha">
                 <NuxtLink
                   class="mono"

@@ -13,7 +13,7 @@ async function load() {
     const response = await api.get<{ keys: SSHKeySummary[] }>('/user/keys')
     keys.value = response.keys
   } catch (caught) {
-    loadError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    loadError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     loading.value = false
   }
@@ -34,19 +34,19 @@ async function addKey() {
     form.key = ''
     await load()
   } catch (caught) {
-    addError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    addError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     adding.value = false
   }
 }
 
 async function removeKey(key: SSHKeySummary) {
-  if (!confirm(`Remove ${key.title || key.fingerprint}?`)) return
+  if (!confirm(`Удалить ${key.title || key.fingerprint}?`)) return
   try {
     await api.delete(`/user/keys/${key.id}`)
     keys.value = keys.value.filter((candidate) => candidate.id !== key.id)
   } catch (caught) {
-    loadError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    loadError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   }
 }
 
@@ -56,20 +56,20 @@ const sshDirHint = '~/.ssh/id_ed25519.pub'
 
 <template>
   <div class="ssh-keys-page">
-    <h1 class="page-title">SSH keys</h1>
+    <h1 class="page-title">SSH-ключи</h1>
     <p class="page-subtitle">
-      These keys authenticate you for git over SSH. Add the public half only — the
-      private key never leaves your machine.
+      Эти ключи аутентифицируют вас для git через SSH. Добавляйте только публичную
+      половину — приватный ключ никогда не покидает ваш компьютер.
     </p>
 
     <div class="card" style="margin-bottom: 20px">
-      <div class="card-header"><strong>Add a key</strong></div>
+      <div class="card-header"><strong>Добавить ключ</strong></div>
       <div class="card-body">
         <div v-if="addError" class="alert alert-error">{{ addError }}</div>
 
         <form @submit.prevent="addKey">
           <div class="field">
-            <label for="keyfile">Public key</label>
+            <label for="keyfile">Публичный ключ</label>
             <textarea
               id="keyfile"
               v-model="form.key"
@@ -78,52 +78,52 @@ const sshDirHint = '~/.ssh/id_ed25519.pub'
               required
             />
             <p class="muted" style="margin: 6px 0 0; font-size: 12px">
-              Generate one with <code>ssh-keygen -t ed25519 -C "you@laptop"</code> and paste
-              the contents of <code>{{ sshDirHint }}</code>.
+              Сгенерируйте его командой <code>ssh-keygen -t ed25519 -C "you@laptop"</code> и вставьте
+              содержимое <code>{{ sshDirHint }}</code>.
             </p>
           </div>
           <div class="field">
-            <label for="keytitle">Title</label>
+            <label for="keytitle">Заголовок</label>
             <input id="keytitle" v-model="form.title" placeholder="laptop" />
           </div>
           <button class="btn btn-primary" type="submit" :disabled="adding">
-            {{ adding ? 'Adding…' : 'Add key' }}
+            {{ adding ? 'Добавление…' : 'Добавить ключ' }}
           </button>
         </form>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-header"><strong>Registered keys</strong></div>
+      <div class="card-header"><strong>Зарегистрированные ключи</strong></div>
 
-      <div v-if="loading" class="spinner">Loading keys…</div>
+      <div v-if="loading" class="spinner">Загрузка ключей…</div>
       <div v-else-if="loadError" class="alert alert-error" style="margin: 16px">{{ loadError }}</div>
       <div v-else-if="keys.length === 0" class="feed-empty">
-        No keys yet. Without one you can still browse, but not push or clone.
+        Ключей ещё нет. Без ключа можно просматривать, но нельзя отправлять или клонировать.
       </div>
       <ul v-else class="tree-list">
         <li v-for="key in keys" :key="key.id">
           <span class="icon">🔑</span>
           <div class="name">
-            <div>{{ key.title || 'untitled' }}</div>
+            <div>{{ key.title || 'без названия' }}</div>
             <div class="meta mono">{{ key.fingerprint }}</div>
           </div>
           <span class="meta">
-            added {{ timeAgo(key.created_at) }}
-            <template v-if="key.last_used_at"> · used {{ timeAgo(key.last_used_at) }}</template>
+            добавлен {{ timeAgo(key.created_at) }}
+            <template v-if="key.last_used_at"> · использован {{ timeAgo(key.last_used_at) }}</template>
           </span>
-          <button class="btn" type="button" @click="removeKey(key)">Remove</button>
+          <button class="btn" type="button" @click="removeKey(key)">Удалить</button>
         </li>
       </ul>
     </div>
 
     <section class="card" style="margin-top: 20px">
-      <div class="card-header"><strong>Cloning with a key</strong></div>
+      <div class="card-header"><strong>Клонирование с ключом</strong></div>
       <div class="card-body">
         <p class="muted" style="margin-top: 0">
-          After adding a key, point your SSH client at dogit and clone. In
-          development the SSH port is not the standard one, so add a host entry
-          first:
+          После добавления ключа настройте SSH-клиент на dogit и клонируйте. В
+          разработке SSH-порт нестандартный, поэтому сначала добавьте
+          запись хоста:
         </p>
         <pre class="code-sample">Host dogit
     HostName localhost

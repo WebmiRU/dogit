@@ -41,7 +41,7 @@ onMounted(async () => {
   targetBranch.value = props.refName
   if (isNewFile.value) {
     loading.value = false
-    message.value = `Add ${props.path}`
+    message.value = `Добавить ${props.path}`
     return
   }
   await load()
@@ -60,23 +60,23 @@ async function load() {
       path: props.path,
     })
     if (file.binary) {
-      loadError.value = 'this file is binary and cannot be edited'
+      loadError.value = 'этот файл бинарный и не может быть изменён'
       return
     }
     original.value = file.content
     blobSha.value = file.sha
     content.value = file.content
-    if (!message.value) message.value = `Update ${props.path}`
+    if (!message.value) message.value = `Изменить ${props.path}`
   } catch (caught) {
     // A file that is not there yet is not an error: it is a create.
     if (caught instanceof ApiError && caught.status === 404) {
       original.value = ''
       blobSha.value = ''
       content.value = ''
-      if (!message.value) message.value = `Add ${props.path}`
+      if (!message.value) message.value = `Добавить ${props.path}`
       return
     }
-    loadError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    loadError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     loading.value = false
   }
@@ -164,7 +164,7 @@ async function save() {
     if (caught instanceof ApiError && caught.status === 409) {
       conflict.value = caught.message
     } else {
-      saveError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+      saveError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
     }
   } finally {
     saving.value = false
@@ -189,16 +189,16 @@ async function save() {
         class="btn"
         :to="repoViewUrl(projectPath, 'blob', refName, path)"
       >
-        Cancel
+        Отмена
       </NuxtLink>
     </div>
 
-    <div v-if="loading" class="spinner">Loading file…</div>
+    <div v-if="loading" class="spinner">Загрузка файла…</div>
     <div v-else-if="loadError" class="alert alert-error" style="margin: 16px">{{ loadError }}</div>
 
     <template v-else>
       <div v-if="!canPush" class="alert" style="margin: 16px">
-        You have read access to this project, so you cannot commit here.
+        У вас есть доступ к этому проекту только на чтение, поэтому вы не можете делать сюда коммиты.
       </div>
 
       <div v-else class="editor-body">
@@ -218,7 +218,7 @@ async function save() {
 
         <details class="preview" :open="dirty">
           <summary>
-            Changes
+            Изменения
             <span class="delta-add">+{{ changes.additions }}</span>
             <span class="delta-del">−{{ changes.deletions }}</span>
           </summary>
@@ -231,7 +231,7 @@ async function save() {
 
         <form class="commit-box" @submit.prevent="save">
           <div class="field">
-            <label for="commit-branch">Commit to</label>
+            <label for="commit-branch">Коммит в</label>
             <select id="commit-branch" v-model="targetBranch" :disabled="!!newBranch.trim()">
               <option v-for="branch in refs?.branches ?? []" :key="branch.name" :value="branch.name">
                 {{ branch.name }}
@@ -240,19 +240,19 @@ async function save() {
           </div>
 
           <div class="field">
-            <label for="new-branch">or a new branch</label>
-            <input id="new-branch" v-model="newBranch" placeholder="leave empty to commit to the branch above" />
+            <label for="new-branch">или в новую ветвь</label>
+            <input id="new-branch" v-model="newBranch" placeholder="оставьте пустым, чтобы сделать коммит в ветвь выше" />
           </div>
 
           <div class="field">
-            <label for="commit-message">Commit message</label>
+            <label for="commit-message">Сообщение коммита</label>
             <input id="commit-message" v-model="message" required />
           </div>
 
           <div v-if="conflict" class="alert alert-error">
             {{ conflict }}
             <div class="conflict-actions">
-              <button class="btn" type="button" @click="load">Discard my changes and reload</button>
+              <button class="btn" type="button" @click="load">Отменить мои изменения и перезагрузить</button>
             </div>
           </div>
           <div v-else-if="saveError" class="alert alert-error">{{ saveError }}</div>
@@ -262,7 +262,7 @@ async function save() {
             type="submit"
             :disabled="saving || !dirty || !message.trim()"
           >
-            {{ saving ? 'Committing…' : 'Commit changes' }}
+            {{ saving ? 'Коммит…' : 'Закоммитить изменения' }}
           </button>
         </form>
       </div>

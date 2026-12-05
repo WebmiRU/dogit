@@ -6,10 +6,10 @@ const { ensureLoaded } = useAuth()
 await ensureLoaded()
 
 const states = [
-  { value: 'opened', label: 'Open' },
-  { value: 'merged', label: 'Merged' },
-  { value: 'closed', label: 'Closed' },
-  { value: 'all', label: 'All' },
+  { value: 'opened', label: 'Открыт' },
+  { value: 'merged', label: 'Слит' },
+  { value: 'closed', label: 'Закрыт' },
+  { value: 'all', label: 'Все' },
 ] as const
 const state = computed(() => {
   const raw = String(route.query.state ?? 'opened')
@@ -31,10 +31,10 @@ const historyOpen = ref(false)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const historyOptions = [
-  { value: 'all', label: 'Any time' },
-  { value: '7d', label: 'Last 7 days' },
-  { value: '30d', label: 'Last 30 days' },
-  { value: '1y', label: 'Last year' },
+  { value: 'all', label: 'За всё время' },
+  { value: '7d', label: 'За 7 дней' },
+  { value: '30d', label: 'За 30 дней' },
+  { value: '1y', label: 'За год' },
 ]
 const visibleRequests = computed(() => requests.value)
 async function load() {
@@ -58,7 +58,7 @@ async function load() {
     total.value = response.total ?? requests.value.length
     counts.value = response.counts ?? counts.value
   } catch (caught) {
-    loadError.value = caught instanceof ApiError ? caught.message : 'The merge request list could not be loaded.'
+    loadError.value = caught instanceof ApiError ? caught.message : 'Список запросов на слияние не удалось загрузить.'
   } finally {
     loading.value = false
   }
@@ -70,14 +70,14 @@ function selectPageSize(event: Event) {
   offset.value = 0
 }
 function stateLabel(mr: MergeRequest) {
-  if (mr.is_draft) return 'Draft'
-  return mr.state === 'opened' ? 'Open' : mr.state === 'merged' ? 'Merged' : 'Closed'
+  if (mr.is_draft) return 'Черновик'
+  return mr.state === 'opened' ? 'Открыт' : mr.state === 'merged' ? 'Слит' : 'Закрыт'
 }
 function copyListLink() {
   if (typeof window !== 'undefined' && navigator.clipboard) {
     void navigator.clipboard.writeText(window.location.href)
-    menuMessage.value = 'List link copied.'
-  } else menuMessage.value = 'Copying is not supported by this browser.'
+    menuMessage.value = 'Ссылка на список скопирована.'
+  } else menuMessage.value = 'Копирование не поддерживается этим браузером.'
 }
 function onHistoryToggle(event: Event) {
   historyOpen.value = (event.currentTarget as HTMLDetailsElement).open
@@ -99,11 +99,11 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
 <template>
   <div class="mr-index">
     <nav class="mr-list-breadcrumb" aria-label="Breadcrumb">
-      <NuxtLink to="/projects">Projects</NuxtLink><span aria-hidden="true">/</span><strong>Merge requests</strong>
+      <NuxtLink to="/projects">Проекты</NuxtLink><span aria-hidden="true">/</span><strong>Запросы на слияние</strong>
     </nav>
 
     <div class="mr-list-topline">
-      <nav class="mr-list-tabs" aria-label="Filter merge requests">
+      <nav class="mr-list-tabs" aria-label="Фильтрация запросов на слияние">
         <NuxtLink v-for="option in states" :key="option.value"
           :to="{ path: '/merge-requests', query: { state: option.value, query: query || undefined, sort, direction, limit: pageSize } }"
           :class="{ active: state === option.value }">
@@ -111,13 +111,13 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
         </NuxtLink>
       </nav>
       <div class="mr-list-actions">
-        <NuxtLink class="mr-primary-button" to="/projects"><span aria-hidden="true">＋</span> New merge request</NuxtLink>
+        <NuxtLink class="mr-primary-button" to="/projects"><span aria-hidden="true">＋</span> Новый запрос на слияние</NuxtLink>
         <details class="mr-more-menu">
-          <summary aria-label="More merge request list actions" title="More actions">⋮</summary>
+          <summary aria-label="Ещё действия со списком запросов на слияние" title="Ещё действия">⋮</summary>
           <div class="mr-more-popover">
-            <button type="button" @click="refresh">Refresh list</button>
-            <button type="button" @click="copyListLink">Copy list link</button>
-            <button type="button" disabled title="Bulk operations are not implemented yet">Export list</button>
+            <button type="button" @click="refresh">Обновить список</button>
+            <button type="button" @click="copyListLink">Скопировать ссылку на список</button>
+            <button type="button" disabled title="Массовые операции ещё не реализованы">Экспорт списка</button>
             <p v-if="menuMessage">{{ menuMessage }}</p>
           </div>
         </details>
@@ -126,35 +126,35 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
 
     <div class="mr-list-toolbar">
       <details class="mr-history-filter" :open="historyOpen" @toggle="onHistoryToggle">
-        <summary title="Filter by activity date" aria-label="Filter by activity date">
+        <summary title="Фильтр по дате активности" aria-label="Фильтр по дате активности">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.2 8A7 7 0 1 1 3 12M3 3.5V8h4.5M10 5.5V10l3 2" /></svg>
           <svg class="mr-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>
         </summary>
         <div class="mr-history-popover"><button v-for="option in historyOptions" :key="option.value" type="button" :class="{ active: since === option.value }" @click="chooseSince(option.value)">{{ option.label }}</button></div>
       </details>
       <div class="mr-searchbox">
-        <input v-model="query" type="search" placeholder="Search or filter results..." aria-label="Search merge requests" @keydown.enter.prevent="load">
-        <button type="button" title="Search" aria-label="Search merge requests" @click="load"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m13 13 4 4" /></svg></button>
+        <input v-model="query" type="search" placeholder="Поиск или фильтрация результатов..." aria-label="Поиск запросов на слияние" @keydown.enter.prevent="load">
+        <button type="button" title="Поиск" aria-label="Поиск запросов на слияние" @click="load"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m13 13 4 4" /></svg></button>
       </div>
       <div class="mr-sort-control">
-        <select v-model="sort" aria-label="Sort merge requests"><option value="created">Created date</option><option value="updated">Updated date</option><option value="title">Title</option><option value="state">Status</option></select>
-        <button type="button" class="mr-sort-direction" :title="direction === 'desc' ? 'Descending; click for ascending' : 'Ascending; click for descending'" :aria-label="direction === 'desc' ? 'Descending; click for ascending' : 'Ascending; click for descending'" @click="direction = direction === 'desc' ? 'asc' : 'desc'">
+        <select v-model="sort" aria-label="Сортировка запросов на слияние"><option value="created">Дата создания</option><option value="updated">Дата обновления</option><option value="title">Заголовок</option><option value="state">Статус</option></select>
+        <button type="button" class="mr-sort-direction" :title="direction === 'desc' ? 'По убыванию; нажмите для сортировки по возрастанию' : 'По возрастанию; нажмите для сортировки по убыванию'" :aria-label="direction === 'desc' ? 'По убыванию; нажмите для сортировки по возрастанию' : 'По возрастанию; нажмите для сортировки по убыванию'" @click="direction = direction === 'desc' ? 'asc' : 'desc'">
           <svg viewBox="0 0 20 20" aria-hidden="true" :class="{ ascending: direction === 'asc' }"><path d="M4 5h6M4 9h4M4 13h2M14 3v13m-4-4 4 4 4-4" /></svg>
         </button>
       </div>
     </div>
 
     <div class="mr-list-result-wrap">
-      <div v-if="loading" class="mr-list-state">Loading merge requests…</div>
+      <div v-if="loading" class="mr-list-state">Загрузка запросов на слияние…</div>
       <div v-else-if="loadError" class="mr-list-state error">{{ loadError }}</div>
-      <div v-else-if="visibleRequests.length === 0" class="mr-list-state">No merge requests match these filters.</div>
+      <div v-else-if="visibleRequests.length === 0" class="mr-list-state">Ни один запрос на слияние не соответствует этим фильтрам.</div>
       <ul v-else class="mr-result-list">
         <li v-for="mr in visibleRequests" :key="mr.id" class="mr-result-row">
           <div class="mr-result-copy">
             <NuxtLink class="mr-result-title" :to="mr.url || '/p/' + (mr.project?.path ?? '') + '/-/merge_requests/' + mr.iid">
-              <span v-if="mr.is_draft" class="mr-draft-tag">Draft</span>{{ mr.title }}
+              <span v-if="mr.is_draft" class="mr-draft-tag">Черновик</span>{{ mr.title }}
             </NuxtLink>
-            <div class="mr-result-meta"><span>!{{ mr.iid }}</span><span aria-hidden="true">·</span><span>created {{ timeAgo(mr.created_at) }} by {{ mr.author_name || mr.author_username }}</span><span aria-hidden="true">·</span><code>{{ mr.project?.path }}</code></div>
+            <div class="mr-result-meta"><span>!{{ mr.iid }}</span><span aria-hidden="true">·</span><span>создан {{ timeAgo(mr.created_at) }} пользователем {{ mr.author_name || mr.author_username }}</span><span aria-hidden="true">·</span><code>{{ mr.project?.path }}</code></div>
 
           </div>
           <div class="mr-result-status">
@@ -164,14 +164,14 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
               <svg v-if="mr.state !== 'closed'" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m7.5 12.2 3 3 6-6.3" /></svg>
               <svg v-else viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6m0-6-6 6" /></svg>
             </span>
-            <span class="mr-row-updated">updated {{ timeAgo(mr.updated_at) }}</span>
+            <span class="mr-row-updated">обновлён {{ timeAgo(mr.updated_at) }}</span>
           </div>
         </li>
       </ul>
     </div>
 
     <footer class="mr-list-footer">
-      <label class="mr-page-size">Show <select :value="pageSize" aria-label="Number of items to show" @change="selectPageSize"><option :value="20">20 items</option><option :value="50">50 items</option><option :value="100">100 items</option></select></label>
+      <label class="mr-page-size">Показывать <select :value="pageSize" aria-label="Количество элементов для отображения" @change="selectPageSize"><option :value="20">20 элементов</option><option :value="50">50 элементов</option><option :value="100">100 элементов</option></select></label>
     </footer>
   </div>
 </template>

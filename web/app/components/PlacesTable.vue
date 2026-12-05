@@ -37,8 +37,8 @@ function formatDate(value?: string): string {
 
 function pipelineLabel(value: string): string {
   const labels: Record<string, string> = {
-    success: 'Passed', failed: 'Failed', running: 'Running', pending: 'Pending',
-    canceled: 'Canceled', interrupted: 'Interrupted', skipped: 'Skipped', manual: 'Manual',
+    success: 'Пройден', failed: 'Не удалось', running: 'Выполняется', pending: 'В ожидании',
+    canceled: 'Отменён', interrupted: 'Прервано', skipped: 'Пропущено', manual: 'Вручную',
   }
   return labels[value] ?? value
 }
@@ -93,7 +93,7 @@ async function load() {
     page.value = answer.page ?? 1
     pages.value = Math.max(1, answer.pages ?? 1)
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -144,17 +144,17 @@ onBeforeUnmount(() => {
 
 /** The range shown in the footer: "1–20 of 340". */
 const range = computed(() => {
-  if (total.value === 0) return 'nothing'
+  if (total.value === 0) return 'ничего'
   const first = (page.value - 1) * filters.value.per_page + 1
   const last = Math.min(first + places.value.length - 1, total.value)
-  return `${first}–${last} of ${total.value}`
+  return `${first}–${last} из ${total.value}`
 })
 
 const visibilities = [
-  { value: '', label: 'Any visibility' },
-  { value: 'private', label: 'Private' },
-  { value: 'internal', label: 'Internal' },
-  { value: 'public', label: 'Public' },
+  { value: '', label: 'Любая видимость' },
+  { value: 'private', label: 'Частный' },
+  { value: 'internal', label: 'Внутренний' },
+  { value: 'public', label: 'Публичный' },
 ]
 </script>
 
@@ -166,19 +166,19 @@ const visibilities = [
           <circle cx="10.8" cy="10.8" r="6.3" />
           <path d="m15.5 15.5 4.2 4.2" />
         </svg>
-        <input v-model="typing" class="search" type="search" :placeholder="props.kind === 'group' ? 'Search groups' : 'Filter or search projects'" :aria-label="props.kind === 'group' ? 'Search groups' : 'Search projects'">
+        <input v-model="typing" class="search" type="search" :placeholder="props.kind === 'group' ? 'Поиск групп' : 'Фильтровать или искать проекты'" :aria-label="props.kind === 'group' ? 'Поиск групп' : 'Поиск проектов'">
       </div>
 
-      <div class="places-sort-control" role="group" aria-label="Sort projects">
+      <div class="places-sort-control" role="group" aria-label="Сортировка проектов">
         <label class="places-sort">
-          <span class="sr-only">Sort by</span>
-          <select :value="filters.sort" aria-label="Sort projects" @change="go({ sort: ($event.target as HTMLSelectElement).value as PlaceFilters['sort'] })">
-            <option value="name">Name</option>
-            <option value="created">Created date</option>
-            <option value="last_activity">Last activity</option>
+          <span class="sr-only">Сортировать по</span>
+          <select :value="filters.sort" aria-label="Сортировка проектов" @change="go({ sort: ($event.target as HTMLSelectElement).value as PlaceFilters['sort'] })">
+            <option value="name">Имя</option>
+            <option value="created">Дата создания</option>
+            <option value="last_activity">Последняя активность</option>
           </select>
         </label>
-        <button class="places-sort-direction" type="button" :title="filters.direction === 'asc' ? 'Sort ascending; click to sort descending' : 'Sort descending; click to sort ascending'" :aria-label="filters.direction === 'asc' ? 'Sort ascending. Click to sort descending.' : 'Sort descending. Click to sort ascending.'" @click="go({ direction: filters.direction === 'asc' ? 'desc' : 'asc' })">
+        <button class="places-sort-direction" type="button" :title="filters.direction === 'asc' ? 'Сортировать по возрастанию; нажмите, чтобы сортировать по убыванию' : 'Сортировать по убыванию; нажмите, чтобы сортировать по возрастанию'" :aria-label="filters.direction === 'asc' ? 'Сортировка по возрастанию. Нажмите, чтобы сортировать по убыванию.' : 'Сортировка по убыванию. Нажмите, чтобы сортировать по возрастанию.'" @click="go({ direction: filters.direction === 'asc' ? 'desc' : 'asc' })">
           <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" :class="{ descending: filters.direction === 'desc' }">
             <path d="M2 4h5M2 8h7M2 12h5M12 13V3M9.5 5.5 12 3l2.5 2.5" />
           </svg>
@@ -188,7 +188,7 @@ const visibilities = [
       <select
         v-if="filterVisibility"
         :value="filters.visibility"
-        aria-label="Visibility"
+        aria-label="Видимость"
         @change="go({ visibility: ($event.target as HTMLSelectElement).value })"
       >
         <option v-for="one in visibilities" :key="one.value" :value="one.value">{{ one.label }}</option>
@@ -197,14 +197,14 @@ const visibilities = [
 
     <div v-if="error" class="alert alert-error">{{ error }}</div>
 
-    <div v-else-if="loading" class="spinner">Loading…</div>
+    <div v-else-if="loading" class="spinner">Загрузка…</div>
 
     <div v-else-if="places.length === 0" class="card empty">
       <template v-if="filters.search">
-        No {{ props.kind === 'group' ? 'groups' : 'projects' }} match “{{ filters.search }}”.
+        Нет {{ props.kind === 'group' ? 'групп' : 'проектов' }}, соответствующих “{{ filters.search }}”.
       </template>
       <template v-else>
-        No {{ props.kind === 'group' ? 'groups' : 'projects' }} yet.
+        {{ props.kind === 'group' ? 'Групп' : 'Проектов' }} пока нет.
       </template>
     </div>
 
@@ -212,10 +212,10 @@ const visibilities = [
       <table class="admin-table places-table">
         <thead>
           <tr>
-            <th>{{ props.kind === 'group' ? 'Group' : 'Project' }}</th>
-            <th>Tags</th>
-            <th>Pipeline</th>
-            <th>Activity</th>
+            <th>{{ props.kind === 'group' ? 'Группа' : 'Проект' }}</th>
+            <th>Теги</th>
+            <th>Пайплайн</th>
+            <th>Активность</th>
             <th></th>
           </tr>
         </thead>
@@ -235,11 +235,11 @@ const visibilities = [
             </td>
             <td>
               <div class="places-tags">
-                <span v-if="place.kind === 'group'" class="badge badge-neutral">Group</span>
+                <span v-if="place.kind === 'group'" class="badge badge-neutral">Группа</span>
                 <span v-else-if="place.visibility" class="badge badge-label" :class="'badge-' + place.visibility">{{ place.visibility }}</span>
                 <span v-if="place.access_name" class="badge badge-neutral badge-label">{{ place.access_name }}</span>
-                <span v-if="place.kind === 'project' && filters.scope === 'inactive'" class="badge badge-neutral">Archived</span>
-                <span v-if="place.kind === 'group' && place.project_count !== undefined" class="muted small">{{ place.project_count }} projects</span>
+                <span v-if="place.kind === 'project' && filters.scope === 'inactive'" class="badge badge-neutral">Архивирован</span>
+                <span v-if="place.kind === 'group' && place.project_count !== undefined" class="muted small">{{ place.project_count }} проектов</span>
               </div>
             </td>
             <td class="places-pipeline-cell">
@@ -254,14 +254,14 @@ const visibilities = [
             <td class="places-activity-cell">
               <template v-if="place.kind === 'project'">
               <div class="places-activity-counts">
-                <span class="places-count muted" title="Fork count is not enabled yet">
+                <span class="places-count muted" title="Счётчик форков ещё не включён">
                   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="3" r="1.5" /><circle cx="12" cy="13" r="1.5" /><circle cx="12" cy="3" r="1.5" /><path d="M4 4.5v4a4 4 0 0 0 4 4h2.5M5.5 3H10.5" /></svg>0
                 </span>
-                <NuxtLink v-if="place.open_merge_requests > 0" :to="place.kind === 'project' ? '/p/' + place.path + '/-/merge_requests' : placeHref(place)" :title="place.open_merge_requests + ' open merge requests'" class="places-count">
+                <NuxtLink v-if="place.open_merge_requests > 0" :to="place.kind === 'project' ? '/p/' + place.path + '/-/merge_requests' : placeHref(place)" :title="place.open_merge_requests + ' открытых запросов на слияние'" class="places-count">
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2v12M4 4h5a3 3 0 0 1 3 3v2M9 12l3 3 3-3" /></svg>{{ place.open_merge_requests }}
                 </NuxtLink>
-                <span v-else class="places-count muted" title="Open merge requests: 0"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2v12M4 4h5a3 3 0 0 1 3 3v2M9 12l3 3 3-3" /></svg>0</span>
-                <span class="places-count muted" title="Issues">
+                <span v-else class="places-count muted" title="Открытых запросов на слияние: 0"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2v12M4 4h5a3 3 0 0 1 3 3v2M9 12l3 3 3-3" /></svg>0</span>
+                <span class="places-count muted" title="Задачи">
                   <svg class="places-issue-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
                     <rect x="2.25" y="2.25" width="11.5" height="11.5" rx="1.5" />
                     <path d="M5 5.25h6M5 8h6M5 10.75h3.5" />
@@ -269,20 +269,20 @@ const visibilities = [
                 </span>
               </div>
               <div class="places-last-commit" v-if="place.last_commit_at">
-                <span class="places-commit-message" :title="place.last_commit_message">{{ place.last_commit_message || 'Commit' }}</span>
+                <span class="places-commit-message" :title="place.last_commit_message">{{ place.last_commit_message || 'Коммит' }}</span>
                 <time class="muted small" :datetime="place.last_commit_at">{{ formatDate(place.last_commit_at) }}</time>
               </div>
-              <span v-else class="muted small">No commits yet</span>
+              <span v-else class="muted small">Коммитов пока нет</span>
               </template>
               <span v-else class="muted small">—</span>
             </td>
             <td class="places-actions-cell">
               <details class="places-row-menu">
-                <summary aria-label="Row actions">···</summary>
+                <summary aria-label="Действия строки">···</summary>
                 <div class="places-row-menu-popover">
-                  <NuxtLink :to="placeHref(place)" class="menu-item">Open {{ place.kind }}</NuxtLink>
-                  <NuxtLink v-if="place.kind === 'project'" :to="'/p/' + place.path + '/-/settings'" class="menu-item">Settings</NuxtLink>
-                  <NuxtLink v-else :to="'/groups/' + place.id" class="menu-item">Group details</NuxtLink>
+                  <NuxtLink :to="placeHref(place)" class="menu-item">Открыть {{ place.kind === 'project' ? 'проект' : 'группу' }}</NuxtLink>
+                  <NuxtLink v-if="place.kind === 'project'" :to="'/p/' + place.path + '/-/settings'" class="menu-item">Настройки</NuxtLink>
+                  <NuxtLink v-else :to="'/groups/' + place.id" class="menu-item">Сведения о группе</NuxtLink>
                 </div>
               </details>
             </td>
@@ -294,16 +294,16 @@ const visibilities = [
         <span class="muted small">{{ range }}</span>
         <div class="spacer" />
         <button class="btn btn-small" type="button" :disabled="page <= 1" @click="go({ page: page - 1 })">
-          Previous
+          Предыдущая
         </button>
-        <span class="muted small">page {{ page }} of {{ pages }}</span>
+        <span class="muted small">страница {{ page }} из {{ pages }}</span>
         <button
           class="btn btn-small"
           type="button"
           :disabled="page >= pages"
           @click="go({ page: page + 1 })"
         >
-          Next
+          Следующая
         </button>
       </div>
     </template>

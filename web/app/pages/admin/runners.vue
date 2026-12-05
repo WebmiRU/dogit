@@ -37,7 +37,7 @@ async function load(quiet = false) {
     const answer = await api.get<{ runners: RunnerRow[] }>('/admin/runners')
     runners.value = answer.runners
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -67,16 +67,16 @@ onBeforeUnmount(() => stopWatching?.())
  */
 function load_pressure(runner: RunnerRow): { label: string; colour: string } {
   const capacity = runner.concurrent_limit ?? 0
-  if (capacity === 0) return { label: 'capacity unknown', colour: 'unknown' }
-  if (runner.running_jobs === 0) return { label: 'idle', colour: 'green' }
-  if (runner.running_jobs >= capacity) return { label: 'at capacity', colour: 'warn' }
-  return { label: 'busy', colour: 'blue' }
+  if (capacity === 0) return { label: 'вместимость неизвестна', colour: 'unknown' }
+  if (runner.running_jobs === 0) return { label: 'простаивает', colour: 'green' }
+  if (runner.running_jobs >= capacity) return { label: 'при полной нагрузке', colour: 'warn' }
+  return { label: 'занят', colour: 'blue' }
 }
 
 /** How full this machine's own storage is, or nothing at all if it said. */
 function storageOf(stats?: ModuleStats | null): string | null {
   if (!stats?.storage_total_bytes || stats.storage_used_bytes === undefined) return null
-  return `${humanBytes(stats.storage_used_bytes)} of ${humanBytes(stats.storage_total_bytes)}`
+  return `${humanBytes(stats.storage_used_bytes)} из ${humanBytes(stats.storage_total_bytes)}`
 }
 
 /** How many processors it reported, if it reported any. */
@@ -103,37 +103,38 @@ function humanBytes(bytes: number): string {
   <div>
     <div class="repo-head">
       <div class="title">
-        <h1 class="page-title" style="margin: 0">Runners</h1>
+        <h1 class="page-title" style="margin: 0">Раннеры</h1>
         <p class="page-subtitle">
-          Machines that run jobs. Each one is a module, and is configured, forbidden
-          and watched like any other.
+          Машины, на которых выполняются задачи. Каждый раннер является модулем
+          и настраивается, запрещается и наблюдается как любой другой.
         </p>
       </div>
     </div>
 
     <div v-if="!user?.is_admin" class="alert alert-info">
-      This page requires administrator rights.
+      Эта страница требует прав администратора.
     </div>
 
     <template v-else>
       <div v-if="error" class="alert alert-error">{{ error }}</div>
 
-      <div v-if="loading && runners.length === 0" class="spinner">Loading runners…</div>
+      <div v-if="loading && runners.length === 0" class="spinner">Загрузка раннеров…</div>
 
       <div v-else-if="!loading && runners.length === 0" class="card empty">
-        No runners are registered. A runner is its own binary: it registers with
-        this instance and starts claiming jobs, from any machine that can reach it.
+        Раннеры не зарегистрированы. Раннер — это отдельный бинарник: он
+        регистрируется в этом экземпляре и начинает забирать задачи с любой
+        машины, которая может до него достучаться.
       </div>
 
       <table v-else class="admin-table runners-table">
         <thead>
           <tr>
-            <th>Runner</th>
-            <th>Status</th>
-            <th class="numeric">Jobs</th>
-            <th>Capacity</th>
-            <th>Storage</th>
-            <th>Last seen</th>
+            <th>Раннер</th>
+            <th>Статус</th>
+            <th class="numeric">Задачи</th>
+            <th>Вместимость</th>
+            <th>Хранилище</th>
+            <th>Последнее подключение</th>
             <th></th>
           </tr>
         </thead>
@@ -150,37 +151,37 @@ function humanBytes(bytes: number): string {
                 class="badge"
                 :class="runner.status === 'online' ? 'badge-green' : 'badge-neutral'"
               >{{ runner.status }}</span>
-              <span v-if="!runner.enabled" class="badge badge-warning">forbidden</span>
+              <span v-if="!runner.enabled" class="badge badge-warning">запрещён</span>
               <div class="pressure" :class="load_pressure(runner).colour">
                 {{ load_pressure(runner).label }}
               </div>
             </td>
             <td class="numeric mono">
               {{ runner.running_jobs }}
-              <span class="muted">running</span>
+              <span class="muted">выполняется</span>
             </td>
             <td class="muted small">
               <template v-if="runner.concurrent_limit">
-                {{ runner.concurrent_limit }} at a time
+                {{ runner.concurrent_limit }} одновременно
               </template>
-              <template v-else>not declared</template>
+              <template v-else>не объявлено</template>
               <div v-if="coresOf(runner.stats)" class="muted small">
-                {{ coresOf(runner.stats) }} cores
+                {{ coresOf(runner.stats) }} ядер
               </div>
             </td>
-            <td class="muted small">{{ storageOf(runner.stats) ?? 'not reported' }}</td>
-            <td class="muted small">{{ runner.last_seen_ago ?? 'never' }}</td>
+            <td class="muted small">{{ storageOf(runner.stats) ?? 'не сообщается' }}</td>
+            <td class="muted small">{{ runner.last_seen_ago ?? 'никогда' }}</td>
             <td class="numeric">
-              <NuxtLink :to="`/admin/modules/${runner.id}`" class="btn small">Open</NuxtLink>
+              <NuxtLink :to="`/admin/modules/${runner.id}`" class="btn small">Открыть</NuxtLink>
             </td>
           </tr>
         </tbody>
       </table>
 
       <p class="footnote">
-        A runner that stops answering is marked offline by the core's housekeeping and
-        the jobs it was holding are handed back — as interrupted, because nothing is
-        known about how far they got.
+        Раннер, который перестал отвечать, помечается как офлайн службой
+        поддержки ядра, а удерживаемые им задачи возвращаются — как прерванные,
+        потому что о том, насколько они успели выполниться, ничего не известно.
       </p>
     </template>
   </div>

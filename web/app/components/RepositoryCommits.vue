@@ -25,7 +25,7 @@ async function load() {
       { ref: props.refName, page: page.value, limit: 30 },
     )
   } catch (caught) {
-    loadError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    loadError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     loading.value = false
   }
@@ -42,16 +42,16 @@ const commits = computed<CommitInfo[]>(() => response.value?.commits ?? [])
     <div class="toolbar repository-toolbar repository-page-toolbar">
       <BranchSelector :refs="refs" :ref-name="refName" @change="emit('change-ref', $event)" />
       <div class="spacer" />
-      <span v-if="response" class="muted">{{ response.total }} commits</span>
+      <span v-if="response" class="muted">{{ response.total }} коммитов</span>
     </div>
 
-    <div v-if="loading" class="spinner">Loading commits…</div>
+    <div v-if="loading" class="spinner">Загрузка коммитов…</div>
     <div v-else-if="loadError" class="alert alert-error" style="margin: 16px">{{ loadError }}</div>
-    <div v-else-if="commits.length === 0" class="empty">No commits on this branch yet.</div>
+    <div v-else-if="commits.length === 0" class="empty">На этой ветви ещё нет коммитов.</div>
     <div v-else class="repository-table-wrap">
       <table class="admin-table repository-flat-table commits-table">
         <thead>
-          <tr><th>Commit</th><th>Author</th><th>Committed</th><th>SHA</th></tr>
+          <tr><th>Коммит</th><th>Автор</th><th>Дата коммита</th><th>SHA</th></tr>
         </thead>
         <tbody>
           <tr v-for="commit in commits" :key="commit.sha">
@@ -65,9 +65,9 @@ const commits = computed<CommitInfo[]>(() => response.value?.commits ?? [])
     </div>
 
     <div v-if="response" class="toolbar repository-toolbar repository-page-toolbar repository-pager">
-      <button class="btn" type="button" :disabled="page === 1" @click="page -= 1">Newer</button>
-      <span class="muted">Page {{ response.page }}</span>
-      <button class="btn" type="button" :disabled="!response.has_more" @click="page += 1">Older</button>
+      <button class="btn" type="button" :disabled="page === 1" @click="page -= 1">Новые</button>
+      <span class="muted">Страница {{ response.page }}</span>
+      <button class="btn" type="button" :disabled="!response.has_more" @click="page += 1">Старые</button>
     </div>
   </div>
 </template>

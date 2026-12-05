@@ -26,7 +26,7 @@ async function load(quiet = false) {
     const answer = await api.get<{ modules: ModuleRow[] }>('/modules')
     modules.value = answer.modules
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -56,7 +56,7 @@ function storageBadge(module: ModuleRow) {
   const fraction = storageFraction(module)
   if (fraction === null) return null
   const cls = fraction >= 0.9 ? 'badge-danger' : fraction >= 0.7 ? 'badge-warning' : 'badge-green'
-  return { cls, text: `${Math.round(fraction * 100)}% used` }
+  return { cls, text: `${Math.round(fraction * 100)}% занято` }
 }
 
 const statusClass: Record<string, string> = {
@@ -70,33 +70,33 @@ const statusClass: Record<string, string> = {
   <div>
     <div class="repo-head">
       <div class="title">
-        <h1 class="page-title">Modules</h1>
+        <h1 class="page-title">Модули</h1>
         <p class="page-subtitle">
-          Separate services that work with dogit's users and permissions. Each one
-          declares the scopes and settings it accepts, and reports what it can see
-          about itself.
+          Отдельные службы, работающие с пользователями и правами dogit. Каждый
+          модуль объявляет принимаемые им области доступа и настройки, а также
+          сообщает, что он видит у самого себя.
         </p>
       </div>
     </div>
 
     <div v-if="error" class="alert alert-error">{{ error }}</div>
 
-    <div v-if="loading && modules.length === 0" class="spinner">Loading modules…</div>
+    <div v-if="loading && modules.length === 0" class="spinner">Загрузка модулей…</div>
     <div v-else-if="modules.length === 0" class="card empty">
-      No modules are registered. A module registers itself with an instance token:
-      <code class="mono">dogit module token create</code>, then
-      <code class="mono">curl -X POST /api/v1/modules/register</code> with it.
+      Модули не зарегистрированы. Модуль регистрируется сам с помощью токена
+      экземпляра: <code class="mono">dogit module token create</code>, затем
+      <code class="mono">curl -X POST /api/v1/modules/register</code> с ним.
     </div>
 
     <table v-else class="admin-table modules-table">
       <thead>
         <tr>
-          <th>Module</th>
-          <th>Status</th>
-          <th>Address</th>
-          <th>Storage</th>
-          <th>Channel</th>
-          <th>Last seen</th>
+          <th>Модуль</th>
+          <th>Статус</th>
+          <th>Адрес</th>
+          <th>Хранилище</th>
+          <th>Канал</th>
+          <th>Последнее подключение</th>
         </tr>
       </thead>
       <tbody>
@@ -111,11 +111,11 @@ const statusClass: Record<string, string> = {
             <span class="badge" :class="statusClass[module.status] ?? 'badge-neutral'">
               {{ module.status }}
             </span>
-            <span v-if="!module.enabled" class="badge badge-warning">Forbidden</span>
+            <span v-if="!module.enabled" class="badge badge-warning">Запрещён</span>
           </td>
           <td>
             <span v-if="module.public_url" class="mono small">{{ module.public_url }}</span>
-            <span v-else class="muted small">internal</span>
+            <span v-else class="muted small">внутренний</span>
           </td>
           <td>
             <template v-if="storageBadge(module)">
@@ -123,7 +123,7 @@ const statusClass: Record<string, string> = {
                 {{ storageBadge(module)!.text }}
               </span>
             </template>
-            <span v-else class="muted small">not reported</span>
+            <span v-else class="muted small">не сообщается</span>
           </td>
           <td class="small">
             <!-- Two numbers rather than one badge, because they answer different
@@ -137,10 +137,10 @@ const statusClass: Record<string, string> = {
               {{ module.channel_connections || 0 }}
             </span>
             <span v-if="module.channel_pending_commands" class="muted small">
-              {{ module.channel_pending_commands }} waiting
+              {{ module.channel_pending_commands }} в ожидании
             </span>
           </td>
-          <td class="small">{{ module.last_seen_at ? timeAgo(module.last_seen_at) : 'never' }}</td>
+          <td class="small">{{ module.last_seen_at ? timeAgo(module.last_seen_at) : 'никогда' }}</td>
         </tr>
       </tbody>
     </table>

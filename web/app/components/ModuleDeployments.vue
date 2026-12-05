@@ -155,8 +155,8 @@ function podsOf(one: Deployment) {
   const ready = Number(one.pods_ready ?? 0)
   const retired = Number(one.pods_retired ?? 0)
 
-  const bits = [`${ready} of ${wanted} up`]
-  if (retired > 0) bits.push(`${retired} old gone`)
+  const bits = [`${ready} из ${wanted} запущено`]
+  if (retired > 0) bits.push(`${retired} старых удалено`)
   return bits.join(' · ')
 }
 
@@ -493,44 +493,44 @@ const lastOut = ref<{ image: string; tags?: string[] } | null>(null)
  */
 const verdict = computed<{ tone: 'working' | 'preparing' | 'ok' | 'bad'; word: string; cls: string }>(() => {
   // A place still queued has not started, even if an earlier attempt left stale phases around.
-  if (props.queued) return { tone: 'preparing', word: 'preparing', cls: 'badge-neutral' }
+  if (props.queued) return { tone: 'preparing', word: 'подготовка', cls: 'badge-neutral' }
 
   // Any open phase means the job is doing work. Keep the specific phase in the step list;
   // the shared status badge and lamp use the same general word as the deployment card.
   if (activePhases.value.length > 0) {
-    return { tone: 'working', word: 'working', cls: 'badge-warning' }
+    return { tone: 'working', word: 'выполняется', cls: 'badge-warning' }
   }
 
   // The core can see a pending deploy job before this module reports the first phase.
   // Show that pre-work state rather than the previous deployment's resting state.
   if (props.preparing) {
-    return { tone: 'preparing', word: 'preparing', cls: 'badge-neutral' }
+    return { tone: 'preparing', word: 'подготовка', cls: 'badge-neutral' }
   }
 
   // A closed failed phase must outrank the last event's stale running timestamp.
   if (activeSeen.value.some((one) => one.failed) || lastAttemptFailed.value) {
-    return { tone: 'bad', word: 'failed', cls: 'badge-red' }
+    return { tone: 'bad', word: 'не удалось', cls: 'badge-red' }
   }
   if (running.value || (active.value && !active.value.finished)) {
-    return { tone: 'working', word: 'working', cls: 'badge-warning' }
+    return { tone: 'working', word: 'выполняется', cls: 'badge-warning' }
   }
 
   const last = deployments.value[0]
-  if (!last) return { tone: 'ok', word: 'nothing yet', cls: 'badge-neutral' }
+  if (!last) return { tone: 'ok', word: 'пока ничего нет', cls: 'badge-neutral' }
   // A row the module has started but not finished says the card is busy, not what to
   // call it: "running" is the module's word for its own bookkeeping and it appeared on
   // screen for a moment before the first event reached the page — a card that changes
   // its own name twice in two seconds, from a word meant for a database column to one
   // meant for a person.
   if (last.state === 'running') {
-    return { tone: 'working', word: 'deploying', cls: 'badge-warning' }
+    return { tone: 'working', word: 'развёртывается', cls: 'badge-warning' }
   }
-  if (last.state === 'abandoned') return { tone: 'bad', word: 'abandoned', cls: 'badge-red' }
+  if (last.state === 'abandoned') return { tone: 'bad', word: 'оставлено', cls: 'badge-red' }
   // The edge follows the run, not the badge: a red "failed" under a green edge is two
   // answers to one question, and the edge is what is read first — from across a page,
   // and from the row above, where the dot repeats this same colour.
-  if (last.state === 'failed') return { tone: 'bad', word: 'failed', cls: 'badge-red' }
-  return { tone: 'ok', word: last.state || 'unknown', cls: badgeClass(last.state) }
+  if (last.state === 'failed') return { tone: 'bad', word: 'не удалось', cls: 'badge-red' }
+  return { tone: 'ok', word: last.state || 'неизвестно', cls: badgeClass(last.state) }
 })
 
 // To the row above, which draws it as a dot. Watched rather than sent at the moments
@@ -1024,7 +1024,7 @@ async function load() {
 
     if (answer.reason === 'no_deploy_module') {
       deployments.value = []
-      reason.value = 'No deploy module is installed on this instance.'
+      reason.value = 'На этом экземпляре не установлен модуль развёртывания.'
       return
     }
 
@@ -1053,7 +1053,7 @@ async function load() {
       if (done) finishOperation()
     }
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loadingNow = false
     loading.value = false
@@ -1381,7 +1381,7 @@ watch(() => props.module.id, load)
     <!-- Only while there is nothing to draw yet. Once the operations list has arrived this
          component's own content is on the page, and a spinner above it says it is still coming
          when it is not — which is a spinner that never goes away on a slow load. -->
-    <div v-else-if="loading" class="spinner">Loading…</div>
+    <div v-else-if="loading" class="spinner">Загрузка…</div>
 
     <!-- The tabs above the content, not below it: a row of names that sits under what
          it names is a legend for something the reader has already scrolled past. -->
@@ -1393,9 +1393,9 @@ watch(() => props.module.id, load)
            because it is the same information the card's steps came from. -->
       <details v-if="props.showRepository !== false" class="deploy-admin-places-fold">
         <summary class="muted small">
-          Where this deploys — read from the default branch's .dogit-ci.yml
+          Куда это развёртывается — прочитано из .dogit-ci.yml ветки по умолчанию
         </summary>
-        <DeployPlaces :project-id="props.projectId" branch="the default branch" />
+        <DeployPlaces :project-id="props.projectId" branch="по умолчанию" />
       </details>
 
       <nav class="tabs">
@@ -1410,7 +1410,7 @@ watch(() => props.module.id, load)
           type="button"
           @click="tab = 'log'"
         >
-          Log
+          Лог
         </button>
         <button
           class="deploy-tab"
@@ -1418,7 +1418,7 @@ watch(() => props.module.id, load)
           type="button"
           @click="tab = 'operations'"
         >
-          Operations
+          Операции
           <!-- How many there are, not how many have been fetched. The two used to be
                the same number, which is exactly why a reader who counted the rows and
                read the tab was told two different things once the list was paged. -->
@@ -1430,7 +1430,7 @@ watch(() => props.module.id, load)
           type="button"
           @click="tab = 'images'"
         >
-          Images
+          Образы
           <span class="count">{{ imageTotal }}</span>
         </button>
         <!-- One place, so one place's settings. Shown only when this card was told which
@@ -1444,7 +1444,7 @@ watch(() => props.module.id, load)
           type="button"
           @click="tab = 'settings'"
         >
-          Settings
+          Настройки
         </button>
       </nav>
     </template>
@@ -1465,31 +1465,31 @@ watch(() => props.module.id, load)
       <div class="columns">
         <section v-show="tab === 'operations'" class="block">
           <div class="deploy-admin-block-head">
-            <h3 class="block-title">Operations</h3>
-            <span class="muted small">the last {{ PAGE }}, newest first</span>
+            <h3 class="block-title">Операции</h3>
+            <span class="muted small">последние {{ PAGE }}, сначала новые</span>
           </div>
 
           <p v-if="deployments.length === 0" class="muted small">
-            Nothing has been deployed yet. A deployment happens when a pipeline with a
-            <span class="mono">deploy:</span> block finishes its build.
+            Пока ничего не развёрнуто. Развёртывание происходит, когда пайплайн с блоком
+            <span class="mono">deploy:</span> завершает свою сборку.
           </p>
 
           <div v-else class="table-scroll">
             <table class="admin-table deploy-admin-table">
             <thead>
               <tr>
-                <th>When</th>
-                <th>Place</th>
+                <th>Когда</th>
+                <th>Место</th>
                 <!-- "Tags", not "Tag": a commit can carry a dozen of them, and this is one of
                      the few places the count is the interesting part — a release
                      pushed under many names is a release that can be referred to in
                      any of them. -->
-                <th>Tags</th>
-                <th>Commit</th>
-                <th>Image</th>
-                <th>Status</th>
-                <th>Pods</th>
-                <th>What happened</th>
+                <th>Теги</th>
+                <th>Коммит</th>
+                <th>Образ</th>
+                <th>Статус</th>
+                <th>Поды</th>
+                <th>Что произошло</th>
               </tr>
             </thead>
             <tbody>
@@ -1535,7 +1535,7 @@ watch(() => props.module.id, load)
                          the one that undid the last, and marking that as what is
                          running names the image that was just taken away. -->
                     <span v-if="isRunningImage(one.image)" class="badge badge-green">
-                      running now
+                      Работает сейчас
                     </span>
                   </div>
                 </td>
@@ -1559,16 +1559,16 @@ watch(() => props.module.id, load)
               :disabled="page === 1"
               @click="goToPage(page - 1)"
             >
-              Newer
+              Новее
             </button>
-            <span class="muted small">Page {{ page }} of {{ pages }} · {{ total }}</span>
+            <span class="muted small">Страница {{ page }} из {{ pages }} · {{ total }}</span>
             <button
               class="btn btn-small"
               type="button"
               :disabled="!hasMore"
               @click="goToPage(page + 1)"
             >
-              Older
+              Старше
             </button>
           </div>
         </section>
@@ -1584,17 +1584,17 @@ watch(() => props.module.id, load)
             :only-row="scopedCluster"
             :can-edit="props.canManage"
             @saved="emit('settingsChanged')"
-            :note="`These are the settings ${scopedCluster} has for ${props.projectPath}. Anything left alone is inherited from the group or the instance.`"
+            :note="`Это настройки кластера ${scopedCluster} для проекта ${props.projectPath}. Всё, что не изменено, наследуется от группы или от экземпляра.`"
           />
         </section>
 
         <section v-show="tab === 'images'" class="block">
           <div class="deploy-admin-block-head">
-            <h3 class="block-title">Images</h3>
-            <span class="muted small">what can go into the cluster</span>
+            <h3 class="block-title">Образы</h3>
+            <span class="muted small">что можно отправить в кластер</span>
           </div>
 
-          <p v-if="images.length === 0" class="muted small">No images yet.</p>
+          <p v-if="images.length === 0" class="muted small">Образов пока нет.</p>
 
           <!-- A table, like the operations above, and for the same reason: each of
                these rows is four facts about one thing, and stacked as a paragraph they
@@ -1605,22 +1605,22 @@ watch(() => props.module.id, load)
             <table class="admin-table images">
               <thead>
                 <tr>
-                  <th>Image</th>
+                  <th>Образ</th>
                   <!-- Its own column, because a name and a digest are two different
                        facts and one of them is not a name. Squashed together they read as
                        one identifier written in an odd way, which is exactly how it
                        looked: "registry.f220.ru/test/versions[90481ae28906]" is not
                        something anybody can type. The repository is what a person pulls;
                        the digest is what makes it unambiguous. -->
-                  <th>Digest</th>
-                  <th>Tags</th>
-                  <th>Operations</th>
-                  <th>Where</th>
+                  <th>Дайджест</th>
+                  <th>Теги</th>
+                  <th>Операции</th>
+                  <th>Где</th>
                   <!-- Its own column because it is a fact about the registry rather than
                        about this project: the same image is in the registry or it is not,
                        and it can change without anything here being deployed. -->
-                  <th>In the registry</th>
-                  <th class="deploy-admin-actions-col">On workload</th>
+                  <th>В реестре</th>
+                  <th class="deploy-admin-actions-col">На рабочей нагрузке</th>
                 </tr>
               </thead>
               <tbody>
@@ -1660,14 +1660,14 @@ watch(() => props.module.id, load)
                   <td class="small nowrap">
                     {{ image.times }}
                     <span class="muted">
-                      ({{ image.succeeded }} ok)
+                      ({{ image.succeeded }} успешно)
                     </span>
                   </td>
                   <td class="small">
                     <span v-if="image.live" class="mono">
                       {{ image.live.cluster }}/{{ image.live.namespace }}
                     </span>
-                    <span v-else class="muted">never deployed</span>
+                    <span v-else class="muted">никогда не развёртывался</span>
                   </td>
                   <!-- Asked of the registry this place pulls from, once per page, after
                        the page was drawn. "not asked" is drawn as a dash rather than as
@@ -1683,23 +1683,23 @@ watch(() => props.module.id, load)
                     <span
                       v-if="availabilityOf(image.name) === 'present'"
                       class="badge badge-blue"
-                      title="the registry this place pulls from has this image"
+                      title="реестр, откуда это место скачивает образы, содержит этот образ"
                     >
-                      Available
+                      Доступен
                     </span>
                     <span
                       v-else-if="availabilityOf(image.name) === 'missing'"
                       class="badge badge-warning"
-                      title="the registry this place pulls from has answered that it does not have this image"
+                      title="реестр, откуда это место скачивает образы, ответил, что не содержит этот образ"
                     >
-                      Unavailable
+                      Недоступен
                     </span>
                     <span
                       v-else-if="availabilityOf(image.name) === 'unknown'"
                       class="badge badge-neutral"
-                      title="the registry did not answer, so whether this image can be pulled from it is not known"
+                      title="реестр не ответил, поэтому неизвестно, можно ли скачать из него этот образ"
                     >
-                      Unknown
+                      Неизвестно
                     </span>
                     <!-- Not an answer yet, so not a badge: the question is going out and
                          the row says what is happening to it. It turns into one of the
@@ -1708,11 +1708,11 @@ watch(() => props.module.id, load)
                     <span
                       v-else-if="checking"
                       class="muted small"
-                      title="asking the registry now"
+                      title="запрашиваем реестр"
                     >
-                      Checking…
+                      Проверка…
                     </span>
-                    <span v-else class="badge badge-neutral">Unknown</span>
+                    <span v-else class="badge badge-neutral">Неизвестно</span>
                   </td>
                   <td class="deploy-admin-actions-col">
                     <!-- Not gated on the row having a deployment of its own: an image
@@ -1732,16 +1732,16 @@ watch(() => props.module.id, load)
                       v-if="isRunningImage(image.name)"
                       class="badge"
                       :class="podBadgeTone()"
-                      :title="`${runningPods().on} of ${runningPods().of} pods are on this image right now`"
+                      :title="`сейчас на этом образе ${runningPods().on} из ${runningPods().of} подов`"
                     >
                       <!-- Without the fraction when there is none to give: a line that
                            carries no counts is the end of a rollout, and "0 of 0" is a
                            claim about a place with no pods rather than a place with
                            three. The words alone are then the whole of the answer. -->
                       <template v-if="runningPods().of > 0">
-                        Running {{ runningPods().on }}/{{ runningPods().of }}
+                        Работает {{ runningPods().on }}/{{ runningPods().of }}
                       </template>
-                      <template v-else>Running now</template>
+                      <template v-else>Работает сейчас</template>
                     </span>
                     <!-- Still up, and on its way out: neither "running here" nor
                          "gone", which is why it is a colour of its own rather than a
@@ -1757,11 +1757,11 @@ watch(() => props.module.id, load)
                     <span
                       v-else-if="image.live && isRetiringImage(image.name)"
                       class="badge badge-blue"
-                      :title="`${liveSplit?.retiring ?? props.replacingPods ?? 0} pod(s) are still on this image while the place is moved to another`"
+                      :title="`${liveSplit?.retiring ?? props.replacingPods ?? 0} под(ов) всё ещё на этом образе, пока место переводится на другой образ`"
                     >
-                      Retire {{ retiredDone }}/{{ retiredTotal }}
+                      Вывод {{ retiredDone }}/{{ retiredTotal }}
                     </span>
-                    <span v-else-if="image.live" class="muted small">Not running</span>
+                    <span v-else-if="image.live" class="muted small">Не работает</span>
                     <span v-else class="muted">—</span>
                   </td>
                 </tr>
@@ -1776,16 +1776,16 @@ watch(() => props.module.id, load)
               :disabled="imagePage === 1"
               @click="goToImagePage(imagePage - 1)"
             >
-              Newer
+              Новее
             </button>
-            <span class="muted small">Page {{ imagePage }} of {{ imagePages }} · {{ imageTotal }}</span>
+            <span class="muted small">Страница {{ imagePage }} из {{ imagePages }} · {{ imageTotal }}</span>
             <button
               class="btn btn-small"
               type="button"
               :disabled="!imageHasMore"
               @click="goToImagePage(imagePage + 1)"
             >
-              Older
+              Старше
             </button>
           </div>
         </section>

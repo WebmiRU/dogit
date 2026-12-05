@@ -46,11 +46,11 @@ const saved = ref(false)
 const SCOPES: { key: Scope; label: string; hint: string }[] = [
   {
     key: 'instance',
-    label: 'Instance',
-    hint: 'What every group and project inherits unless it says otherwise.',
+    label: 'Экземпляр',
+    hint: 'Что наследует каждая группа и проект, если не задано иное.',
   },
-  { key: 'group', label: 'Group', hint: 'One group, and the projects under it.' },
-  { key: 'project', label: 'Project', hint: 'One project.' },
+  { key: 'group', label: 'Группа', hint: 'Одна группа и проекты внутри неё.' },
+  { key: 'project', label: 'Проект', hint: 'Один проект.' },
 ]
 
 const scopeHint = computed(() => SCOPES.find((one) => one.key === scope.value)?.hint ?? '')
@@ -115,7 +115,7 @@ async function loadLists(which: 'group' | 'project') {
     }
     listsLoaded.value[which] = true
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   }
 }
 
@@ -137,7 +137,7 @@ async function read() {
     form.login = answer.login
   } catch (caught) {
     loaded.value = undefined
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -155,7 +155,7 @@ async function save() {
     await read()
     saved.value = true
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     saving.value = false
   }
@@ -183,7 +183,7 @@ async function forget() {
     form.password = ''
     await read()
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     removing.value = false
   }
@@ -203,32 +203,32 @@ onMounted(read)
     <div class="field">
       <label class="checkbox registry-credentials-toggle">
         <input v-model="scope" type="radio" value="instance" />
-        Instance
+        Экземпляр
       </label>
       <label class="checkbox registry-credentials-toggle">
         <input v-model="scope" type="radio" value="group" />
-        Group
+        Группа
       </label>
       <label class="checkbox registry-credentials-toggle">
         <input v-model="scope" type="radio" value="project" />
-        Project
+        Проект
       </label>
     </div>
 
     <div v-if="scope !== 'instance'" class="field">
-      <label :for="'registry-credentials-scope'">{{ scope === 'group' ? 'Group' : 'Project' }}</label>
+      <label :for="'registry-credentials-scope'">{{ scope === 'group' ? 'Группа' : 'Проект' }}</label>
       <select
         v-if="scope === 'group'"
         id="registry-credentials-scope"
         v-model="groupId"
       >
-        <option value="">Choose a group…</option>
+        <option value="">Выберите группу…</option>
         <option v-for="one in groups" :key="one.id" :value="one.id">
           {{ one.full_path || one.name }}
         </option>
       </select>
       <select v-else id="registry-credentials-scope" v-model="projectId">
-        <option value="">Choose a project…</option>
+        <option value="">Выберите проект…</option>
         <option v-for="one in projects" :key="one.id" :value="one.id">{{ one.path }}</option>
       </select>
       <p class="hint">{{ scopeHint }}</p>
@@ -237,10 +237,10 @@ onMounted(read)
 
     <div v-if="error" class="alert alert-error">{{ error }}</div>
 
-    <div v-if="loading" class="spinner">Loading…</div>
+    <div v-if="loading" class="spinner">Загрузка…</div>
 
     <div v-else-if="!ready" class="alert alert-info">
-      Choose {{ scope === 'group' ? 'a group' : 'a project' }} to see what it has written.
+      Выберите {{ scope === 'group' ? 'группу' : 'проект' }}, чтобы увидеть записанное.
     </div>
 
     <div v-else-if="loaded" class="card registry-credentials-card">
@@ -249,67 +249,67 @@ onMounted(read)
           {{ loaded.resolved_error }}
         </p>
         <p v-else class="registry-credentials-effective">
-          A build for this {{ scope }} pushes as
-          <strong>{{ loaded.resolved.login || 'nobody — no login is set anywhere' }}</strong>
-          <template v-if="loaded.resolved.has_password">with a password</template>
-          <template v-else>with no password</template>,
-          from source <strong>{{ loaded.resolved.credential_source || 'static' }}</strong>.
+          Сборка для {{ scope }} отправляет от имени
+          <strong>{{ loaded.resolved.login || 'никто — логин нигде не задан' }}</strong>
+          <template v-if="loaded.resolved.has_password">с паролем</template>
+          <template v-else>без пароля</template>,
+          из источника <strong>{{ loaded.resolved.credential_source || 'static' }}</strong>.
           <span v-if="!loaded.written" class="registry-credentials-inherited">
-            Nothing here overrides anything, so this is what it inherits.
+            Здесь ничего не переопределено, поэтому это и наследуется.
           </span>
         </p>
 
         <div class="field">
-          <label for="registry-credentials-source">Source</label>
+          <label for="registry-credentials-source">Источник</label>
           <select id="registry-credentials-source" v-model="form.credential_source">
-            <option value="">Inherit from the scope above</option>
-            <option value="static">Static — the account written down here</option>
-            <option value="user">User — a dogit account of the same name</option>
+            <option value="">Наследовать из области выше</option>
+            <option value="static">Статический — учётная запись, записанная здесь</option>
+            <option value="user">Пользователь — учётная запись dogit с тем же именем</option>
           </select>
           <p class="hint">
-            Empty leaves it to the scope above. A source set here overrides only the source;
-            the login and password are still inherited unless you name them below.
+            Пустое значение отдаёт это области выше. Источник, заданный здесь, переопределяет
+            только источник; логин и пароль всё равно наследуются, если не задать их ниже.
           </p>
         </div>
 
         <div class="field">
-          <label for="registry-credentials-login">Login</label>
+          <label for="registry-credentials-login">Логин</label>
           <input
             id="registry-credentials-login"
             v-model="form.login"
             autocomplete="off"
-            placeholder="inherited"
+            placeholder="унаследовано"
           />
           <p class="hint">
-            Empty inherits the login from the scope above. Naming one here copies it into
-            this scope, and it will stop following the one it came from.
+            Пустое значение наследует логин из области выше. Указание логина здесь копирует
+            его в эту область, и он перестанет следовать за тем, от которого пришёл.
           </p>
         </div>
 
         <div class="field">
-          <label for="registry-credentials-password">Password</label>
+          <label for="registry-credentials-password">Пароль</label>
           <input
             id="registry-credentials-password"
             v-model="form.password"
             type="password"
             autocomplete="new-password"
-            :placeholder="loaded.has_password ? 'set here — leave empty to keep' : 'inherited'"
+            :placeholder="loaded.has_password ? 'задан здесь — оставьте пустым, чтобы сохранить' : 'унаследовано'"
           />
           <p class="hint">
-            Stored and never shown. Empty keeps whatever this scope already has, or
-            inherits when it has none.
+            Хранится и никогда не показывается. Пустое значение сохраняет то, что уже есть
+            у этой области, или наследуется, когда своего нет.
           </p>
           <label v-if="loaded.has_password && !form.password" class="checkbox">
             <input v-model="clearPassword" type="checkbox" />
-            Remove this scope's own password when I save, so it inherits again
+            Удалить собственный пароль этой области при сохранении, чтобы снова наследовать
           </label>
         </div>
 
-        <div v-if="saved" class="alert alert-info">Saved. What a build would use is above.</div>
+        <div v-if="saved" class="alert alert-info">Сохранено. Что использовала бы сборка — выше.</div>
 
         <div class="docker-actions">
           <button class="btn btn-primary" type="button" :disabled="saving || !changed" @click="save">
-            {{ saving ? 'Saving…' : 'Save' }}
+            {{ saving ? 'Сохранение…' : 'Сохранить' }}
           </button>
           <button
             v-if="loaded.written"
@@ -318,7 +318,7 @@ onMounted(read)
             :disabled="removing"
             @click="forget"
           >
-            {{ removing ? 'Removing…' : 'Forget this scope' }}
+            {{ removing ? 'Удаление…' : 'Забыть эту область' }}
           </button>
         </div>
       </div>

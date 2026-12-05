@@ -48,7 +48,7 @@ onMounted(() => {
       class="notification"
       :class="`notification--${type}`"
     >
-      <button class="delete" type="button" aria-label="Close" @click="close" />
+      <button class="delete" type="button" aria-label="Закрыть" @click="close" />
 
       <span v-for="(line, index) in messageLines" :key="index">{{ line }}</span>
 

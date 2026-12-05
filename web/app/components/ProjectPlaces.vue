@@ -505,7 +505,7 @@ function podsWording(place: Place): string {
   if (!leaving || pods.length < 2) return ''
   const on = pods.filter((one) => one.image !== leaving).reduce((sum, one) => sum + one.pods, 0)
   const off = pods.filter((one) => one.image === leaving).reduce((sum, one) => sum + one.pods, 0)
-  return `${on} on it · ${off} still on ${shortDigest(leaving)}`
+  return `${on} на нём · ${off} ещё на ${shortDigest(leaving)}`
 }
 
 /** What this line is a claim about, in full — the digest, where it came from, and how many of its pods. */
@@ -515,13 +515,13 @@ function runningTitle(place: Place): string {
   const parts: string[] = []
   // What the workload is set to, and what the pods are on, said as two different facts
   // because during a rollout they are two different facts.
-  if (answer.image) parts.push(`wanted: ${answer.image}`)
+  if (answer.image) parts.push(`задано: ${answer.image}`)
   for (const one of onPods(place)) {
     const names = one.tags?.length ? `${one.tags.join(' ')} ` : ''
-    parts.push(`${one.pods} pod(s) on ${names}${one.image}`)
+    parts.push(`${one.pods} под(ов) на ${names}${one.image}`)
   }
-  if (answer.workload) parts.push(`${answer.workload} in ${place.namespace}`)
-  parts.push(answer.asked ? `asked: ${answer.asked}` : 'asked: this module')
+  if (answer.workload) parts.push(`${answer.workload} в ${place.namespace}`)
+  parts.push(answer.asked ? `спрошено: ${answer.asked}` : 'спрошено: этот модуль')
   return parts.join(' · ')
 }
 
@@ -578,7 +578,7 @@ function noteEvent(payload: Record<string, unknown>) {
       desired: of,
       settled: of > 0 && leaving === 0 && on >= of,
       pods,
-      asked: 'the module, as it reports it',
+      asked: 'модуль, как он сообщает',
     },
   }
 }
@@ -602,9 +602,9 @@ function ranAt(place: Place): string {
   if (!run?.started_at) return ''
   const when = timeAgo(run.started_at)
   if (!when) return ''
-  if (!run.finished_at) return `started ${when}, still going`
+  if (!run.finished_at) return `начато ${when}, ещё выполняется`
   const took = formatDuration(run.duration_ms ?? spanOf(run))
-  return took ? `ran ${when}, took ${took}` : `ran ${when}`
+  return took ? `выполнялось ${when}, заняло ${took}` : `выполнялось ${when}`
 }
 
 /** How long it took, from its own two ends when it did not say. */
@@ -632,8 +632,8 @@ function stateTone(place: Place): { tone: string; word: string } {
   // disagree the moment either is a moment older than the other, and a row with a grey
   // dot beside a green frame leaves the reader deciding which of the two to believe.
   // A current operation outranks a child dot emitted before its first progress event.
-  if (isPlaceWorking(place.name)) return { tone: 'working', word: 'working' }
-  if (isPlacePreparing(place.name)) return { tone: 'preparing', word: 'preparing' }
+  if (isPlaceWorking(place.name)) return { tone: 'working', word: 'выполняется' }
+  if (isPlacePreparing(place.name)) return { tone: 'preparing', word: 'подготовка' }
   const said = cardStates.value[place.name]
   if (said) return said
 
@@ -643,14 +643,14 @@ function stateTone(place: Place): { tone: string; word: string } {
   // still working through the places before this one says the run is finished with this
   // place when it has not started it.
   if (place.queued && run?.state !== 'running') {
-    return { tone: 'unknown', word: 'this run has not reached this place yet' }
+    return { tone: 'unknown', word: 'этот запуск ещё не дошёл до этого места' }
   }
-  if (!run) return { tone: 'unknown', word: 'nothing deployed here yet' }
+  if (!run) return { tone: 'unknown', word: 'здесь ещё ничего не разворачивалось' }
   const word = run.state || 'unknown'
-  if (word === 'running') return { tone: 'working', word: 'deploying' }
-  if (word === 'succeeded') return { tone: 'ok', word: 'the last deployment ended well' }
-  if (word === 'failed' || word === 'abandoned') return { tone: 'bad', word: `the last deployment ${word}` }
-  return { tone: 'unknown', word: `the last deployment ${word}` }
+  if (word === 'running') return { tone: 'working', word: 'развёртывается' }
+  if (word === 'succeeded') return { tone: 'ok', word: 'последнее развёртывание завершилось успешно' }
+  if (word === 'failed' || word === 'abandoned') return { tone: 'bad', word: `последнее развёртывание: ${word}` }
+  return { tone: 'unknown', word: `последнее развёртывание: ${word}` }
 }
 
 /**
@@ -676,15 +676,15 @@ async function flip(place: Place, key: 'inUse' | 'autodeploy') {
     await load()
     const now = place[key]
     const what = key === 'inUse'
-      ? `${place.name} is now ${now ? 'in use' : 'not in use'}`
-      : `${place.name} is now deployed ${now ? 'by a push' : 'only by hand'}`
+      ? `${place.name} теперь ${now ? 'используется' : 'не используется'}`
+      : `${place.name} теперь разворачивается ${now ? 'по push' : 'только вручную'}`
     // Seconds, not milliseconds: a number five thousand here is a notice that
     // stays for an hour and a half, and everybody's screen fills with them.
     notify(what, { type: 'success', timer: 5 })
   } catch (caught) {
     place.inUse = before.inUse
     place.autodeploy = before.autodeploy
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
     notify(error.value, { type: 'error', timer: 0 })
   } finally {
     saving.value = ''
@@ -753,8 +753,8 @@ async function removePlace(place: Place) {
   if (saving.value || !props.canManage || place.queued || isPlaceWorking(place.name) || isPlacePreparing(place.name)) return
   if (!place.ours && !place.inUse) return
   const message = place.ours
-    ? `Remove ${place.name} from this project? Deployment history and running resources will be kept.`
-    : `Exclude inherited place ${place.name} from this project? Other projects and running resources will be kept. You can enable it again.`
+    ? `Удалить ${place.name} из этого проекта? История развёртываний и запущенные ресурсы будут сохранены.`
+    : `Исключить унаследованное место ${place.name} из этого проекта? Другие проекты и запущенные ресурсы будут сохранены. Его можно включить снова.`
   if (!window.confirm(message)) return
   const before = places.value
   saving.value = place.name
@@ -765,10 +765,10 @@ async function removePlace(place: Place) {
       : before.map((one) => one === place ? { ...one, inUse: false } : one)
     await save(next)
     await load()
-    notify(place.ours ? `${place.name} was removed from this project` : `${place.name} was disabled for this project`, { type: 'success', timer: 5 })
+    notify(place.ours ? `${place.name} удалено из этого проекта` : `${place.name} отключено для этого проекта`, { type: 'success', timer: 5 })
   } catch (caught) {
     places.value = before
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
     notify(error.value, { type: 'error', timer: 0 })
   } finally {
     saving.value = ''
@@ -802,9 +802,9 @@ async function addPlace() {  const name = newName.value.trim()
     adding.value = false
     newName.value = ''
     await load()
-    notify(`${name} is now one of this project's places`, { type: 'success', timer: 5 })
+    notify(`${name} теперь одно из мест этого проекта`, { type: 'success', timer: 5 })
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
     notify(error.value, { type: 'error', timer: 0 })
   } finally {
     saving.value = ''
@@ -882,19 +882,19 @@ watchEvents({
 
 <template>
   <section class="project-places">
-    <h2 class="places-title">{{ module.name }} places</h2>
+    <h2 class="places-title">Места {{ module.name }}</h2>
     <p class="muted small">
-      One row per place {{ props.projectPath }} may deploy to, and under it everything
-      about that place: what is happening there, what has been deployed there, which
-      images have been there, and its own settings.
+      Одна строка на каждое место, куда {{ props.projectPath }} может разворачиваться,
+      и под ней всё об этом месте: что там происходит, что там было развёрнуто, какие
+      образы там были, и его собственные настройки.
     </p>
 
     <p v-if="error" class="alert alert-error">{{ error }}</p>
-    <p v-if="loading" class="spinner">Loading…</p>
+    <p v-if="loading" class="spinner">Загрузка…</p>
 
     <p v-else-if="places.length === 0" class="muted small">
-      This module has no place this project may name. Its Options tab is where they are
-      written down.
+      У этого модуля нет ни одного места, которое этот проект мог бы назвать. Они
+      записываются на его вкладке «Опции».
     </p>
 
     <!-- One place, folded away. The name is the whole of what is shown until somebody
@@ -922,7 +922,7 @@ watchEvents({
                answer "whose setting is this" is a page nobody will trust enough to switch
                anything off in. -->
           <span class="badge place-origin" :class="{ ours: place.ours }">
-            {{ place.ours ? 'changed here' : 'inherited' }}
+            {{ place.ours ? 'изменено здесь' : 'унаследовано' }}
           </span>
 
           <!-- Where the images come from, as a fact rather than as a control: a project
@@ -933,8 +933,8 @@ watchEvents({
             class="muted small place-registry mono"
             :class="{ unchosen: !place.registry }"
           >
-            registry: {{ place.registry || 'not chosen — deploy blocked' }}
-            <span v-if="place.registryFromAbove" class="place-registry-from">(decided above)</span>
+            реестр: {{ place.registry || 'не выбран — развёртывание заблокировано' }}
+            <span v-if="place.registryFromAbove" class="place-registry-from">(решено выше)</span>
           </span>
         </span>
 
@@ -945,21 +945,21 @@ watchEvents({
           <label
             class="project-switch-pair"
             @click.stop
-            title="Autodeploy: whether a push or a tag may deploy to this place by itself. Off means the run still happens and the image is still built — only the deployment here waits for somebody to start it by hand."
+            title="Автодеплой: может ли push или тег сами развернуть в это место. Выключено означает, что запуск всё равно происходит, а образ всё равно собирается — только развёртывание здесь ждёт, пока кто-нибудь запустит его вручную."
           >
             <button
               class="switch"
               :class="{ on: place.autodeploy }"
               type="button"
               role="switch"
-              aria-label="Autodeploy here"
+              aria-label="Автодеплой здесь"
               :aria-checked="place.autodeploy"
               :disabled="saving === place.name || !props.canManage || !place.inUse"
               @click.stop="flip(place, 'autodeploy')"
             >
               <span class="knob" />
             </button>
-            <span class="switch-name">Autodeploy</span>
+            <span class="switch-name">Автодеплой</span>
           </label>
 
           <!-- This one's label is its state, ON or OFF, and it sits where the other
@@ -970,21 +970,21 @@ watchEvents({
           <label
             class="project-switch-pair"
             @click.stop
-            title="In use: whether this project may deploy here at all. Off leaves the place configured on the module's own page and untouched here — switched off for this project, not deleted."
+            title="Используется: может ли этот проект вообще разворачивать сюда. Выключено оставляет место настроенным на собственной странице модуля и нетронутым здесь — выключено для этого проекта, а не удалено."
           >
             <button
               class="switch"
               :class="{ on: place.inUse }"
               type="button"
               role="switch"
-              aria-label="In use here"
+              aria-label="Используется здесь"
               :aria-checked="place.inUse"
               :disabled="saving === place.name || !props.canManage"
               @click.stop="flip(place, 'inUse')"
             >
               <span class="knob" />
             </button>
-            <span class="switch-state">{{ place.inUse ? 'ON' : 'OFF' }}</span>
+            <span class="switch-state">{{ place.inUse ? 'Вкл' : 'Выкл' }}</span>
           </label>
         </span>
 
@@ -997,10 +997,10 @@ watchEvents({
           class="link-button place-remove"
           type="button"
           :disabled="!!saving || place.queued || isPlaceWorking(place.name) || isPlacePreparing(place.name)"
-          :title="place.ours ? 'Remove this project-owned place' : 'Disable this inherited place for this project only'"
+          :title="place.ours ? 'Удалить это место, добавленное проектом' : 'Отключить это унаследованное место только для этого проекта'"
           @click.stop.prevent="removePlace(place)"
         >
-          {{ place.ours ? 'Remove' : 'Exclude' }}
+          {{ place.ours ? 'Удалить' : 'Исключить' }}
         </button>
 
         <!-- What is running here right now, how the last deployment went, and one dot. The
@@ -1020,7 +1020,7 @@ watchEvents({
             class="small place-running"
             :title="runningTitle(place)"
           >
-            running
+            выполняется
             <span
               v-for="tag in runningTags(place)"
               :key="tag"
@@ -1036,8 +1036,8 @@ watchEvents({
           </span>
           <!-- Said before the last run rather than instead of it: both are true, and the
                order is what keeps them from being read as one. -->
-          <span v-if="place.queued && !isPlaceWorking(place.name)" class="muted small place-queued">waiting its turn</span>
-          <span v-if="ranAt(place)" class="muted small place-ran">last deploy: {{ ranAt(place) }}</span>
+          <span v-if="place.queued && !isPlaceWorking(place.name)" class="muted small place-queued">ждёт своей очереди</span>
+          <span v-if="ranAt(place)" class="muted small place-ran">последнее развёртывание: {{ ranAt(place) }}</span>
           <span
             class="place-state"
             :class="stateTone(place).tone"
@@ -1075,8 +1075,8 @@ watchEvents({
           v-model="newName"
           class="add-name"
           type="text"
-          placeholder="a place, such as production-eu"
-          aria-label="Name of the place to add"
+          placeholder="место, например production-eu"
+          aria-label="Название добавляемого места"
           spellcheck="false"
         >
         <button
@@ -1084,14 +1084,14 @@ watchEvents({
           type="submit"
           :disabled="saving === 'adding' || !newName.trim()"
         >
-          {{ saving === 'adding' ? 'Adding…' : 'Add' }}
+          {{ saving === 'adding' ? 'Добавление…' : 'Добавить' }}
         </button>
         <button class="btn btn-small" type="button" @click="cancelAdd">
-          Cancel
+          Отмена
         </button>
       </form>
       <button v-else class="btn btn-small" type="button" @click="adding = true">
-        Add a place
+        Добавить место
       </button>
     </div>
   </section>

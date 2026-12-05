@@ -81,11 +81,11 @@ const headState = computed<'working' | 'preparing' | 'bad' | 'ok'>(() => {
 })
 
 const headStateText = computed(() => {
-  if (!modules.value.some((one) => one.kind.startsWith('deploy:'))) return 'no deploy module'
-  if (deployBusy.value) return 'Working'
-  if (deployPreparing.value) return 'Preparing'
-  if (lastFailed.value) return 'the last deployment did not finish'
-  return 'nothing is deploying'
+  if (!modules.value.some((one) => one.kind.startsWith('deploy:'))) return 'нет модуля развёртывания'
+  if (deployBusy.value) return 'Выполняется'
+  if (deployPreparing.value) return 'Подготовка'
+  if (lastFailed.value) return 'последнее развёртывание не завершилось'
+  return 'ничего не разворачивается'
 })
 
 /**
@@ -177,7 +177,7 @@ async function load() {
     modules.value = answer.modules ?? []
     void loadHead()
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -190,22 +190,22 @@ onMounted(async () => {
 
 <template>
   <div>
-    <h2 class="page-title">Deploy</h2>
+    <h2 class="page-title">Развёртывание</h2>
     <p class="page-subtitle">
-      Where {{ props.projectPath }} is deployed. Which module deploys, and where, is
-      written in the repository's <span class="mono">.dogit-ci.yml</span>; what is set
-      here is which of the instance's targets this project may name.
+      Где развернут {{ props.projectPath }}. Какой модуль разворачивает и где —
+      написано в файле <span class="mono">.dogit-ci.yml</span> репозитория; здесь
+      задается, какие цели этого экземпляра этот проект может называть.
     </p>
 
-    <div v-if="loading" class="spinner">Loading…</div>
+    <div v-if="loading" class="spinner">Загрузка…</div>
     <div v-else-if="error" class="alert alert-error">{{ error }}</div>
 
     <div v-else-if="deployModules.length === 0" class="card empty">
-      <p>No deploy module is installed on this instance, so nothing here deploys anything yet.</p>
+      <p>На этом экземпляре не установлен ни один модуль развёртывания, поэтому здесь пока ничего не разворачивается.</p>
       <p class="muted">
-        A deploy module is what knows about clusters, namespaces and manifests. The core
-        does not: it reads a <span class="mono">deploy:</span> block from the repository
-        and hands it to whichever module was named there.
+        Модуль развёртывания — это то, что знает о кластерах, пространствах имён и манифестах.
+        Ядро этого не знает: оно читает блок <span class="mono">deploy:</span> из репозитория
+        и передаёт его модулю, который там назван.
       </p>
     </div>
 
@@ -227,8 +227,8 @@ onMounted(async () => {
       <table class="admin-table deploy-page-table">
         <thead>
           <tr>
-            <th>Module</th>
-            <th>State</th>
+            <th>Модуль</th>
+            <th>Состояние</th>
             <!-- Which way the switch is, said once at the top of the column. Putting the
                  same words in the header and in every row repeats the fact a row
                  already gives plainly; saying it in the header only is enough to
@@ -251,8 +251,8 @@ onMounted(async () => {
                 <!-- A module that is not answering is the one thing an operator has
                      to act on, so the colours are the ones used everywhere else rather
                      than three new ones that look nearly the same. -->
-                <span v-if="!module.enabled" class="badge badge-neutral">Forbidden</span>
-                <span v-else-if="module.status === 'online'" class="badge badge-green">Online</span>
+                <span v-if="!module.enabled" class="badge badge-neutral">Запрещён</span>
+                <span v-else-if="module.status === 'online'" class="badge badge-green">В сети</span>
                 <span v-else class="badge badge-warning">{{ module.status }}</span>
               </td>
             </tr>

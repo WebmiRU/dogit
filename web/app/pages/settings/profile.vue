@@ -26,7 +26,7 @@ async function save() {
     void response
     saved.value = true
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     saving.value = false
   }
@@ -35,38 +35,38 @@ async function save() {
 
 <template>
   <div>
-    <h1 class="page-title">Profile</h1>
-    <p class="page-subtitle">How you appear in commits, merge requests and comments.</p>
+    <h1 class="page-title">Профиль</h1>
+    <p class="page-subtitle">Как вы отображаетесь в коммитах, запросах на слияние и комментариях.</p>
 
-    <div v-if="!user" class="card empty">Not signed in.</div>
+    <div v-if="!user" class="card empty">Вы не вошли.</div>
     <div v-else class="card" style="max-width: 520px">
       <div class="card-body">
         <div v-if="error" class="alert alert-error">{{ error }}</div>
-        <div v-if="saved" class="alert alert-info">Profile updated.</div>
+        <div v-if="saved" class="alert alert-info">Профиль обновлён.</div>
 
         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px">
           <UserAvatar :name="user.username" :size="56" />
           <div>
             <div style="font-weight: 600">{{ user.username }}</div>
-            <div class="muted">{{ user.is_admin ? 'Administrator' : 'Member' }}</div>
+            <div class="muted">{{ user.is_admin ? 'Администратор' : 'Участник' }}</div>
           </div>
         </div>
 
         <form @submit.prevent="save">
           <div class="field">
-            <label for="username">Username</label>
+            <label for="username">Имя пользователя</label>
             <input id="username" :value="user.username" disabled />
           </div>
           <div class="field">
-            <label for="name">Display name</label>
-            <input id="name" v-model="form.name" placeholder="Alice Smith" />
+            <label for="name">Отображаемое имя</label>
+            <input id="name" v-model="form.name" placeholder="Иван Иванов" />
           </div>
           <div class="field">
-            <label for="email">Email</label>
+            <label for="email">E-mail</label>
             <input id="email" v-model="form.email" type="email" />
           </div>
           <button class="btn btn-primary" type="submit" :disabled="saving">
-            {{ saving ? 'Saving…' : 'Save changes' }}
+            {{ saving ? 'Сохранение…' : 'Сохранить изменения' }}
           </button>
         </form>
       </div>

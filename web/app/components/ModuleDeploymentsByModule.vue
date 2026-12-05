@@ -41,7 +41,7 @@ async function load() {
     const answer = await api.get<{ projects?: Project[] }>('/projects?limit=100')
     projects.value = answer.projects ?? []
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -55,13 +55,13 @@ onMounted(async () => {
 
 <template>
   <div>
-    <h2 class="page-title">Deployments</h2>
+    <h2 class="page-title">Развёртывания</h2>
     <p class="page-subtitle">
-      Everything <span class="mono">{{ props.module.kind }}</span> has deployed on this
-      instance, per project.
+      Всё, что <span class="mono">{{ props.module.kind }}</span> развернул на этом
+      экземпляре, по проектам.
     </p>
 
-    <div v-if="loading" class="spinner">Loading…</div>
+    <div v-if="loading" class="spinner">Загрузка…</div>
     <div v-else-if="error" class="alert alert-error">{{ error }}</div>
 
     <div v-for="project in projects" :key="project.id" class="project-block">

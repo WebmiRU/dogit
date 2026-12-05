@@ -30,7 +30,7 @@ async function loadFile() {
       path: props.path,
     })
   } catch (caught) {
-    loadError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    loadError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     loading.value = false
   }
@@ -106,34 +106,34 @@ const rawUrl = computed(() =>
         class="btn btn-primary"
         :to="repoViewUrl(projectPath, 'edit', refName, path)"
       >
-        Edit
+        Изменить
       </NuxtLink>
       <button class="btn" type="button" @click="toggleBlame">
-        {{ showBlame ? 'Hide blame' : 'Blame' }}
+        {{ showBlame ? 'Скрыть авторство строк' : 'Авторство строк' }}
       </button>
-      <a v-if="rawUrl" class="btn" :href="rawUrl" target="_blank" rel="noopener">Raw</a>
+      <a v-if="rawUrl" class="btn" :href="rawUrl" target="_blank" rel="noopener">Как есть</a>
       <NuxtLink
         v-if="file?.last_commit_sha"
         class="btn"
         :to="`/p/${projectPath}/-/commit/${file.last_commit_sha}`"
       >
-        History
+        История
       </NuxtLink>
     </div>
 
-    <div v-if="loading" class="spinner">Loading file…</div>
+    <div v-if="loading" class="spinner">Загрузка файла…</div>
     <div v-else-if="loadError" class="alert alert-error" style="margin: 16px">{{ loadError }}</div>
 
     <template v-else-if="file">
       <div v-if="file.binary" class="empty">
-        This is a binary file
-        (<a :href="rawUrl" target="_blank" rel="noopener">download</a>).
+        Это бинарный файл
+        (<a :href="rawUrl" target="_blank" rel="noopener">скачать</a>).
       </div>
       <div v-else-if="file.too_large" class="empty">
-        This file is {{ formatBytes(file.size) }}, too large to display.
-        <a :href="rawUrl" target="_blank" rel="noopener">Download it instead</a>.
+        Этот файл занимает {{ formatBytes(file.size) }} — слишком большой для отображения.
+        <a :href="rawUrl" target="_blank" rel="noopener">Скачать</a>.
       </div>
-      <div v-else-if="lines.length === 0" class="empty">This file is empty.</div>
+      <div v-else-if="lines.length === 0" class="empty">Этот файл пуст.</div>
       <div v-else class="code-view">
         <div
           v-for="(html, index) in lines"

@@ -105,13 +105,13 @@ async function move() {
     const to = moveTarget.value
 
     // The lines are the message; the link is where the project now lives.
-    notify(`Project moved to ${to}\n${from} no longer resolves — clone URLs and links to it have to be updated.`, {
-      links: [{ label: `Open ${to}`, to: `/p/${to}` }],
+    notify(`Проект перемещён в ${to}\n${from} больше не открывается — URL для клонирования и ссылки на него нужно обновить.`, {
+      links: [{ label: `Открыть ${to}`, to: `/p/${to}` }],
       timer: 12,
     })
     await navigateTo(`/p/${to}/-/settings`)
   } catch (caught) {
-    moveError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    moveError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     moving.value = false
   }
@@ -132,7 +132,7 @@ async function save() {
     saved.value = true
     setTimeout(() => (saved.value = false), 2000)
   } catch (caught) {
-    saveError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    saveError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     saving.value = false
   }
@@ -142,43 +142,43 @@ async function save() {
 <template>
   <div class="repository-settings">
     <div v-if="!canManage" class="alert alert-info repository-settings-access">
-      Only a project owner or maintainer can change these.
+      Изменять это может только владелец проекта или сопровождающий.
     </div>
 
     <div class="repository-settings-grid">
       <section class="repository-settings-section">
         <header class="repository-settings-heading">
           <div>
-            <h2>General settings</h2>
-            <p>Project identity, visibility and the default branch.</p>
+            <h2>Основные настройки</h2>
+            <p>Идентичность проекта, видимость и ветвь по умолчанию.</p>
           </div>
         </header>
 
         <form v-if="canManage" class="repository-settings-form" @submit.prevent="save">
           <div class="repository-settings-fields">
             <div class="field">
-              <label for="project-name">Name</label>
+              <label for="project-name">Название</label>
               <input id="project-name" v-model="form.name" />
             </div>
             <div class="field">
-              <label for="default-branch">Default branch</label>
+              <label for="default-branch">Ветвь по умолчанию</label>
               <input id="default-branch" v-model="form.default_branch" />
             </div>
             <div class="field repository-settings-field-wide">
-              <label for="project-description">Description</label>
+              <label for="project-description">Описание</label>
               <textarea
                 id="project-description"
                 v-model="form.description"
                 rows="3"
-                placeholder="What is this project for?"
+                placeholder="Для чего этот проект?"
               />
             </div>
             <div class="field">
-              <label for="project-visibility">Visibility</label>
+              <label for="project-visibility">Видимость</label>
               <select id="project-visibility" v-model="form.visibility">
-                <option value="private">Private</option>
-                <option value="internal">Internal</option>
-                <option value="public">Public</option>
+                <option value="private">Приватный</option>
+                <option value="internal">Внутренний</option>
+                <option value="public">Публичный</option>
               </select>
             </div>
           </div>
@@ -187,13 +187,13 @@ async function save() {
             {{ saveError }}
           </div>
           <div v-else-if="saved" class="alert alert-info repository-settings-message">
-            Saved.
+            Сохранено.
           </div>
 
           <footer class="repository-settings-form-footer">
-            <span class="muted small">Changes apply to this project.</span>
+            <span class="muted small">Изменения применяются к этому проекту.</span>
             <button class="btn btn-primary" type="submit" :disabled="saving">
-              {{ saving ? 'Saving…' : 'Save changes' }}
+              {{ saving ? 'Сохранение…' : 'Сохранить изменения' }}
             </button>
           </footer>
         </form>
@@ -202,30 +202,30 @@ async function save() {
       <section class="repository-settings-section repository-settings-move">
         <header class="repository-settings-heading">
           <div>
-            <h2>Move project</h2>
-            <p>Change its namespace and address.</p>
+            <h2>Переместить проект</h2>
+            <p>Изменить его пространство имён и адрес.</p>
           </div>
         </header>
 
         <p class="muted repository-settings-section-note">
-          A project inside a group is reached at
+          Проект внутри группы открывается по адресу
           <span class="mono">{{ currentGroup }}/{{ project.path.split('/').pop() }}</span>.
-          Members of the destination group gain access. Moving is an owner's decision on both
-          the project and the group it goes into.
+          Участники группы назначения получают доступ. Перенос — решение владельца
+          как проекта, так и группы, в которую он переносится.
         </p>
 
         <div class="repository-settings-fields">
           <div class="field">
-            <label for="move-group">Namespace</label>
+            <label for="move-group">Пространство имён</label>
             <select id="move-group" v-model="targetGroup">
-              <option value="">— no group —</option>
+              <option value="">— без группы —</option>
               <option v-for="group in groups" :key="group.id" :value="group.full_path">
                 {{ group.full_path }}
               </option>
             </select>
           </div>
           <div class="field">
-            <label for="move-name">Name</label>
+            <label for="move-name">Название</label>
             <input id="move-name" v-model="newName" />
           </div>
         </div>
@@ -241,11 +241,11 @@ async function save() {
             :disabled="!canMove || !canManage"
             @click="move"
           >
-            {{ moving ? 'Moving…' : 'Move project' }}
+            {{ moving ? 'Перемещение…' : 'Переместить проект' }}
           </button>
           <p class="repository-settings-move-note">
-            This changes the project's address and where its repository is stored.
-            Existing clone URLs stop working.
+            Это изменит адрес проекта и место хранения его репозитория.
+            Существующие URL для клонирования перестанут работать.
           </p>
         </div>
       </section>

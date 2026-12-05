@@ -310,7 +310,7 @@ async function load() {
     }
   } catch (caught) {
     if (request !== listRequest) return
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     if (request === listRequest) loading.value = false
   }
@@ -384,8 +384,8 @@ function isWorking(operation: DeployOperation): boolean {
 
 /** Explain why this operation has not started yet. */
 function preparingText(operation: DeployOperation): string {
-  if (operation.queued) return 'Waiting its turn. No work has started for this deployment yet.'
-  return 'Waiting for required build outputs or earlier pipeline stages. The cluster has not been touched by this deployment yet.'
+  if (operation.queued) return 'Ожидает своей очереди. Работа по этому развёртыванию ещё не началась.'
+  return 'Ожидает необходимых результатов сборки или завершения более ранних этапов пайплайна. Этот кластер этим развёртыванием ещё не затрагивался.'
 }
 
 /** Pending and queued operations remain full cards before and during execution. */
@@ -647,14 +647,14 @@ function earlierLogOf(jobID: number): LogEntry[] {
  */
 function logLabel(jobID: number): string {
   const found = logs.value[jobID]
-  if (found === 'asked') return 'Looking…'
-  if (found === 'failed') return 'Log unavailable — open to retry'
+  if (found === 'asked') return 'Поиск…'
+  if (found === 'failed') return 'Лог недоступен — откройте, чтобы повторить'
   if (caught.value[jobID]) {
     const count = earlierLogOf(jobID).length + (watching.value[jobID]?.seen.length ?? 0)
-    return count ? `What it said (${count})` : 'Nothing was recorded'
+    return count ? `Что было сказано (${count})` : 'Ничего не записано'
   }
-  if (!found) return 'What it said'
-  return found.length ? `What it said (${found.length})` : 'Nothing was recorded'
+  if (!found) return 'Что было сказано'
+  return found.length ? `Что было сказано (${found.length})` : 'Ничего не записано'
 }
 
 /**
@@ -712,10 +712,10 @@ function clockOf(at: number): string {
 function verdictOf(operation: DeployOperation): string {
   if (operation.status === 'refused' || operation.status === 'superseded' ||
     operation.status === 'skipped') {
-    return operation.error || 'nothing was deployed here'
+    return operation.error || 'здесь ничего не было развёрнуто'
   }
   if (operation.status === 'failed') {
-    return operation.error || 'the deployment did not finish'
+    return operation.error || 'развёртывание не завершилось'
   }
   return ''
 }
@@ -734,16 +734,16 @@ function failedPhase(operation: DeployOperation): boolean {
 }
 
 function stateOf(operation: DeployOperation): string {
-  if (operation.queued || isPreparing(operation)) return 'Preparing'
-  if (failedPhase(operation)) return 'Failed'
-  if (isWorking(operation)) return 'Working'
-  if (operation.status === 'refused') return 'Declined'
-  if (operation.status === 'superseded') return 'Overtaken'
-  if (operation.status === 'skipped') return 'Skipped'
-  if (operation.status === 'canceled') return 'Cancelled'
-  if (operation.status === 'interrupted') return 'Interrupted'
-  if (operation.status === 'success') return 'Success'
-  return operation.status || 'Failed'
+  if (operation.queued || isPreparing(operation)) return 'Подготовка'
+  if (failedPhase(operation)) return 'Не удалось'
+  if (isWorking(operation)) return 'Выполняется'
+  if (operation.status === 'refused') return 'Отклонено'
+  if (operation.status === 'superseded') return 'Замещено'
+  if (operation.status === 'skipped') return 'Пропущено'
+  if (operation.status === 'canceled') return 'Отменено'
+  if (operation.status === 'interrupted') return 'Прервано'
+  if (operation.status === 'success') return 'Успешно'
+  return operation.status || 'Не удалось'
 }
 
 function badgeClassOf(operation: DeployOperation): string {
@@ -1104,9 +1104,9 @@ watchEvents({
     <div v-if="error" class="alert alert-error">{{ error }}</div>
 
     <div v-if="reason" class="empty">{{ reason }}</div>
-    <div v-else-if="loading && cards.length === 0" class="empty">Looking…</div>
+    <div v-else-if="loading && cards.length === 0" class="empty">Поиск…</div>
     <div v-else-if="cards.length === 0" class="empty">
-      Nothing is being deployed to this place, and nothing has been for a while.
+      На это место ничего не развёртывается, и какое-то время уже не развёртывалось.
     </div>
 
     <!-- The reader's own: under way, and caught. The key carries the kind, because the same
@@ -1132,20 +1132,20 @@ watchEvents({
           <span
             v-if="whatOf(operation).sha"
             class="what-chip what-sha mono"
-            :title="fullOf(operation) ? `commit ${fullOf(operation)}` : undefined"
+            :title="fullOf(operation) ? `коммит ${fullOf(operation)}` : undefined"
           >{{ whatOf(operation).sha }}</span>
           <span v-if="operation.place" class="place-chip mono">{{ operation.place }}</span>
 
           <span class="deploy-spacer" />
 
           <span v-if="when(operation)" class="muted small">{{ when(operation) }}</span>
-          <span v-if="took(operation)" class="muted small mono">took {{ took(operation) }}</span>
+          <span v-if="took(operation)" class="muted small mono">заняло {{ took(operation) }}</span>
 
           <button
             class="put-away"
             type="button"
-            title="Put this card away. It comes back when you open the page again."
-            :aria-label="`put away the deployment from ${when(operation) || 'now'}`"
+            title="Убрать эту карточку. Она вернётся, когда вы снова откроете страницу."
+            :aria-label="`убрать развёртывание от ${when(operation) || 'сейчас'}`"
             @click="hide(operation)"
           >
             ×
@@ -1171,7 +1171,7 @@ watchEvents({
 
         <template v-if="watched(operation.job_id) && isLiveOperation(operation)">
           <div v-if="earlierLogOf(operation.job_id).length" class="operation-log-wrap">
-            <p class="muted small">Earlier output</p>
+            <p class="muted small">Предыдущий вывод</p>
             <ul class="operation-log">
               <li
                 v-for="(entry, index) in earlierLogOf(operation.job_id)"
@@ -1234,14 +1234,14 @@ watchEvents({
           <span
             v-if="whatOf(operation).sha"
             class="what-chip what-sha mono"
-            :title="fullOf(operation) ? `commit ${fullOf(operation)}` : undefined"
+            :title="fullOf(operation) ? `коммит ${fullOf(operation)}` : undefined"
           >{{ whatOf(operation).sha }}</span>
           <span v-if="operation.place" class="place-chip mono">{{ operation.place }}</span>
 
           <span class="deploy-spacer" />
 
           <span v-if="when(operation)" class="muted small">{{ when(operation) }}</span>
-          <span v-if="took(operation)" class="muted small mono">took {{ took(operation) }}</span>
+          <span v-if="took(operation)" class="muted small mono">заняло {{ took(operation) }}</span>
         </div>
 
         <p v-if="verdictOf(operation)" class="why" :class="{ bad: operation.status === 'failed' }">

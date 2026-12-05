@@ -119,7 +119,7 @@ async function loadProject() {
 
     await loadRefs()
   } catch (caught) {
-    loadError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    loadError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     loading.value = false
   }
@@ -159,7 +159,7 @@ async function refsChanged() {
   try {
     await loadRefs()
   } catch (caught) {
-    loadError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    loadError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   }
 }
 
@@ -255,42 +255,42 @@ const navigationGroups = computed<ProjectNavigationGroup[]>(() => {
   const path = project.value.path
   const base = `/p/${path}`
   const repositoryItems: ProjectNavigationItem[] = repositoryIsEmpty.value ? [] : [
-    { label: 'Code', icon: 'code', to: repoViewUrl(path, 'tree', activeRef.value), match: 'tree' },
-    { label: 'Commits', icon: 'history', to: repoViewUrl(path, 'commits', activeRef.value), match: 'commits' },
-    { label: 'Branches', icon: 'branch', to: repoViewUrl(path, 'branches', activeRef.value), match: 'branches' },
-    { label: 'Tags', icon: 'tag', to: repoViewUrl(path, 'tags', activeRef.value), match: 'tags' },
-    { label: 'Compare', icon: 'compare', to: repoViewUrl(path, 'compare', activeRef.value), match: 'compare' },
-    { label: 'Merge requests', icon: 'merge', to: repoViewUrl(path, 'merge_requests', activeRef.value), match: 'merge_requests' },
+    { label: 'Код', icon: 'code', to: repoViewUrl(path, 'tree', activeRef.value), match: 'tree' },
+    { label: 'Коммиты', icon: 'history', to: repoViewUrl(path, 'commits', activeRef.value), match: 'commits' },
+    { label: 'Ветви', icon: 'branch', to: repoViewUrl(path, 'branches', activeRef.value), match: 'branches' },
+    { label: 'Теги', icon: 'tag', to: repoViewUrl(path, 'tags', activeRef.value), match: 'tags' },
+    { label: 'Сравнить', icon: 'compare', to: repoViewUrl(path, 'compare', activeRef.value), match: 'compare' },
+    { label: 'Запросы на слияние', icon: 'merge', to: repoViewUrl(path, 'merge_requests', activeRef.value), match: 'merge_requests' },
   ]
 
   const groups: ProjectNavigationGroup[] = []
   if (repositoryItems.length) {
-    groups.push({ key: 'repository', label: 'Repository', items: repositoryItems })
+    groups.push({ key: 'repository', label: 'Репозиторий', items: repositoryItems })
   }
 
   groups.push(
     {
       key: 'build',
-      label: 'Build',
+      label: 'Сборка',
       items: [
-        { label: 'Pipelines', icon: 'pipeline', to: `${base}/-/pipelines`, match: 'pipelines' },
-        { label: 'Artifacts', icon: 'artifact', to: `${base}/-/artifacts`, match: 'artifacts' },
-        { label: 'Images', icon: 'package', to: `${base}/-/packages`, match: 'packages' },
+        { label: 'Пайплайны', icon: 'pipeline', to: `${base}/-/pipelines`, match: 'pipelines' },
+        { label: 'Артефакты', icon: 'artifact', to: `${base}/-/artifacts`, match: 'artifacts' },
+        { label: 'Образы', icon: 'package', to: `${base}/-/packages`, match: 'packages' },
       ],
     },
     {
       key: 'operate',
-      label: 'Operate',
+      label: 'Эксплуатация',
       items: [
-        { label: 'Deploy', icon: 'deploy', to: `${base}/-/deploy`, match: 'deploy' },
-        { label: 'Notifications', icon: 'bell', to: `${base}/-/notifications`, match: 'notifications' },
+        { label: 'Развёртывание', icon: 'deploy', to: `${base}/-/deploy`, match: 'deploy' },
+        { label: 'Уведомления', icon: 'bell', to: `${base}/-/notifications`, match: 'notifications' },
       ],
     },
     {
       key: 'project',
-      label: 'Project',
+      label: 'Проект',
       items: [
-        { label: 'Settings', icon: 'settings', to: `${base}/-/settings`, match: 'settings' },
+        { label: 'Настройки', icon: 'settings', to: `${base}/-/settings`, match: 'settings' },
       ],
     },
   )
@@ -318,17 +318,17 @@ async function copyCloneUrl() {
   try {
     // The whole command is copied, because that is what the user then pastes.
     await navigator.clipboard.writeText(`git clone ${cloneUrl.value}`)
-    copyState.value = 'copied'
+    copyState.value = 'скопировано'
     setTimeout(() => (copyState.value = ''), 1500)
   } catch {
-    copyState.value = 'copy failed'
+    copyState.value = 'не удалось скопировать'
   }
 }
 </script>
 
 <template>
   <div>
-    <div v-if="loading" class="spinner">Loading project…</div>
+    <div v-if="loading" class="spinner">Загрузка проекта…</div>
     <div v-else-if="loadError" class="alert alert-error">{{ loadError }}</div>
 
     <template v-else-if="project">
@@ -336,20 +336,20 @@ async function copyCloneUrl() {
         <div class="project-identity">
           <div class="project-mark" aria-hidden="true">{{ (project.name || project.path).slice(0, 1).toUpperCase() }}</div>
           <div class="title project-title-block">
-            <div class="project-path">{{ project.path.split('/').slice(0, -1).join(' / ') || 'Projects' }}</div>
+            <div class="project-path">{{ project.path.split('/').slice(0, -1).join(' / ') || 'Проекты' }}</div>
             <h1 class="page-title project-page-title">
               {{ project.name || project.path.split('/').pop() }}
               <span class="badge badge-label" :class="`badge-${project.visibility}`">{{ project.visibility }}</span>
               <span class="badge badge-label">{{ project.access_name }}</span>
             </h1>
-            <p class="page-subtitle">{{ project.description || 'No description yet.' }}</p>
+            <p class="page-subtitle">{{ project.description || 'Описание отсутствует.' }}</p>
           </div>
         </div>
         <div class="repo-clone">
           <span class="muted">git clone</span>
           <span class="clone-url">{{ cloneUrl }}</span>
           <button class="btn" type="button" @click="copyCloneUrl">
-            {{ copyState || 'Copy' }}
+            {{ copyState || 'Копировать' }}
           </button>
         </div>
       </div>
@@ -360,7 +360,7 @@ async function copyCloneUrl() {
            travels there rather than being handed down from the layout. -->
       <Teleport to="#project-rail">
         <aside class="project-sidebar">
-          <div class="project-sidebar-caption">Project</div>
+          <div class="project-sidebar-caption">Проект</div>
           <div class="project-sidebar-project">
             <span class="project-sidebar-mark" aria-hidden="true">
               {{ (project.name || project.path).slice(0, 1).toUpperCase() }}
@@ -371,7 +371,7 @@ async function copyCloneUrl() {
             </span>
           </div>
 
-          <nav class="project-nav" aria-label="Project navigation">
+          <nav class="project-nav" aria-label="Навигация по проекту">
             <section
               v-for="group in navigationGroups"
               :key="group.key"
@@ -469,18 +469,18 @@ async function copyCloneUrl() {
       <div class="project-view-content">
 
       <div v-if="repositoryIsEmpty" class="card empty-repo">
-        <h2>This repository is empty</h2>
+        <h2>Этот репозиторий пуст</h2>
         <p class="muted">
-          Nothing has been pushed to it yet, so there is no code to show. The
-          quickest way to start is to push a commit from a machine you have an
-          SSH key on.
+          В него ещё ничего не отправлено, поэтому показывать код нечего.
+          Быстрее всего начать с отправки коммита с машины, где есть
+          SSH-ключ.
         </p>
         <pre class="clone-command">{{ cloneCommand }}</pre>
         <p class="muted">
-          Once there is a first commit, the code, commit and branch pages all
-          start to mean something.
+          Как только появится первый коммит, страницы кода, коммитов и ветвей
+          обретут смысл.
         </p>
-        <NuxtLink class="btn" to="/projects">Back to projects</NuxtLink>
+        <NuxtLink class="btn" to="/projects">Вернуться к проектам</NuxtLink>
       </div>
 
       <template v-else>
@@ -624,7 +624,7 @@ async function copyCloneUrl() {
           :can-manage="canManage"
           @saved="project = $event"
         />
-        <div v-else class="card empty">Unknown view “{{ view.name }}”.</div>
+        <div v-else class="card empty">Неизвестный вид «{{ view.name }}».</div>
       </template>
       </div>
     </template>

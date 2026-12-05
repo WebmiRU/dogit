@@ -27,8 +27,8 @@ const loadError = ref('')
 const canManage = ref(false)
 
 const tabs = [
-  { label: 'Projects', match: 'projects' },
-  { label: 'Notifications', match: 'notifications' },
+  { label: 'Проекты', match: 'projects' },
+  { label: 'Уведомления', match: 'notifications' },
 ]
 
 const tab = computed(() => {
@@ -65,7 +65,7 @@ async function load() {
       projects.value = listing.projects ?? []
     }
   } catch (caught) {
-    loadError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    loadError.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -77,7 +77,7 @@ watch([groupId, tab], load)
 
 <template>
   <div class="project-index group-detail-index">
-    <div v-if="loading" class="spinner">Loading group…</div>
+    <div v-if="loading" class="spinner">Загрузка группы…</div>
     <div v-else-if="loadError" class="alert alert-error">{{ loadError }}</div>
 
     <template v-else-if="group">
@@ -93,7 +93,7 @@ watch([groupId, tab], load)
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="m14 18-6-6 6-6M8 12h12" />
           </svg>
-          <span>All groups</span>
+          <span>Все группы</span>
         </NuxtLink>
       </div>
 
@@ -112,19 +112,19 @@ watch([groupId, tab], load)
 
       <div v-if="tab === 'projects'" class="group-projects">
         <div v-if="projects.length === 0" class="card empty group-projects-empty">
-          No projects in this group yet. Create one from the
-          <NuxtLink to="/projects">projects page</NuxtLink> with this namespace.
+          В этой группе ещё нет проектов. Создайте его на
+          <NuxtLink to="/projects">странице проектов</NuxtLink> с этим пространством имён.
         </div>
 
         <div v-else class="group-projects-table-wrap">
           <table class="admin-table places-table group-projects-table">
             <thead>
               <tr>
-                <th>Project</th>
-                <th>Visibility</th>
-                <th>Default branch</th>
-                <th>Access</th>
-                <th>Created</th>
+                <th>Проект</th>
+                <th>Видимость</th>
+                <th>Ветка по умолчанию</th>
+                <th>Доступ</th>
+                <th>Создан</th>
               </tr>
             </thead>
             <tbody>
@@ -149,7 +149,7 @@ watch([groupId, tab], load)
                   <span class="badge badge-label" :class="'badge-' + project.visibility">
                     {{ project.visibility }}
                   </span>
-                  <span v-if="project.archived_at" class="badge badge-neutral badge-label">Archived</span>
+                  <span v-if="project.archived_at" class="badge badge-neutral badge-label">Архивирован</span>
                 </td>
                 <td>
                   <span v-if="project.default_branch" class="mono small">{{ project.default_branch }}</span>
@@ -168,10 +168,10 @@ watch([groupId, tab], load)
 
       <!-- Who is told about this group's builds, and what each one says. -->
       <div v-else>
-        <h2 class="page-title">Notifications</h2>
+        <h2 class="page-title">Уведомления</h2>
         <p class="page-subtitle">
-          Who is told when something in this group happens. Every project below inherits
-          these unless it says otherwise for itself.
+          Кто узнаёт, когда в этой группе что-то происходит. Каждый проект внутри
+          наследует эти настройки, если не задаст свои.
         </p>
 
         <ModuleTargets scope="group" :scope-id="groupId" :can-manage="canManage" />

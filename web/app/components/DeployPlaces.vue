@@ -34,7 +34,7 @@ const error = ref('')
 
 /** What a place listens for, in one sentence. */
 function listensTo(place: Place): string {
-  if (place.rules.length === 0) return 'every run'
+  if (place.rules.length === 0) return 'каждый запуск'
   return place.rules.join(' · ')
 }
 
@@ -45,7 +45,7 @@ onMounted(async () => {
     )
     places.value = answer.places ?? []
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -55,25 +55,25 @@ onMounted(async () => {
 <template>
   <section class="places">
     <div class="places-block-head">
-      <h3 class="block-title">Where this deploys</h3>
+      <h3 class="block-title">Куда это развёртывается</h3>
       <span class="muted small">
-        written in {{ props.branch }}'s .dogit-ci.yml, shown here to be read
+        написано в .dogit-ci.yml ветки {{ props.branch }}, показано здесь для чтения
       </span>
     </div>
 
-    <div v-if="loading" class="spinner">Loading…</div>
+    <div v-if="loading" class="spinner">Загрузка…</div>
     <p v-else-if="error" class="muted small">{{ error }}</p>
     <p v-else-if="places.length === 0" class="muted small">
-      This project says nothing about deploying anywhere. A pipeline that builds an image
-      is a pipeline that builds.
+      Этот проект ничего не говорит о развёртывании куда-либо. Пайплайн, который
+      собирает образ, — это пайплайн, который собирает.
     </p>
 
     <table v-else class="admin-table places-table">
       <thead>
         <tr>
-          <th>Place</th>
-          <th>Goes to</th>
-          <th>When</th>
+          <th>Место</th>
+          <th>Назначение</th>
+          <th>Когда</th>
         </tr>
       </thead>
       <tbody>
@@ -83,7 +83,7 @@ onMounted(async () => {
             <!-- A place that only a tag can reach says so here rather than by its
                  absence: "every run" next to production would be the wrong thing to
                  read, and the rule is what stops it, not the prose. -->
-            <span v-if="place.tag_only" class="badge badge-neutral">By tag only</span>
+            <span v-if="place.tag_only" class="badge badge-neutral">Только по тегу</span>
           </td>
           <!-- Who deploys it and where it goes: the module is the one doing the work,
                the place is the row of its own settings that says where in the cluster

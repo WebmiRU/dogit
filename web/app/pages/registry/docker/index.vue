@@ -7,7 +7,7 @@
  * which page — a list that says "page 3" and stops tells a reader nothing about whether
  * there is a page 4.
  */
-useHead({ title: 'Docker registries' })
+useHead({ title: 'Реестры Docker' })
 </script>
 
 <template>

@@ -81,7 +81,7 @@ const groups = computed<Group[]>(() => {
 /** The step's own position, when the line carries one. */
 function position(line: Line): string {
   if (!line.of) return ''
-  return `${line.step} of ${line.of}`
+  return `${line.step} из ${line.of}`
 }
 </script>
 

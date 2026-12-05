@@ -11,10 +11,10 @@ const props = defineProps<{
 }>()
 
 const states = [
-  { value: 'opened', label: 'Open' },
-  { value: 'merged', label: 'Merged' },
-  { value: 'closed', label: 'Closed' },
-  { value: 'all', label: 'All' },
+  { value: 'opened', label: 'Открыт' },
+  { value: 'merged', label: 'Слит' },
+  { value: 'closed', label: 'Закрыт' },
+  { value: 'all', label: 'Все' },
 ] as const
 const state = ref<(typeof states)[number]['value']>('opened')
 /** Whether this reader picked the tab themselves, which stops it being moved for them. */
@@ -38,10 +38,10 @@ const menuOpen = ref(false)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const historyOptions = [
-  { value: 'all', label: 'Any time' },
-  { value: '7d', label: 'Last 7 days' },
-  { value: '30d', label: 'Last 30 days' },
-  { value: '1y', label: 'Last year' },
+  { value: 'all', label: 'За всё время' },
+  { value: '7d', label: 'За 7 дней' },
+  { value: '30d', label: 'За 30 дней' },
+  { value: '1y', label: 'За год' },
 ]
 const visibleRequests = computed(() => requests.value)
 
@@ -54,10 +54,10 @@ const visibleRequests = computed(() => requests.value)
  * two are different sentences.
  */
 const emptyHeadline = computed(() => {
-  if (query.value.trim() !== '' || since.value !== 'all') return 'No merge requests match these filters.'
-  if ((counts.value.all ?? 0) === 0) return 'This project has no merge requests yet.'
-  if (state.value === 'opened') return 'None of them are open. Everything has been merged or closed.'
-  return `No ${states.find((one) => one.value === state.value)?.label.toLowerCase()} merge requests.`
+  if (query.value.trim() !== '' || since.value !== 'all') return 'Ни один запрос на слияние не соответствует этим фильтрам.'
+  if ((counts.value.all ?? 0) === 0) return 'В этом проекте пока нет запросов на слияние.'
+  if (state.value === 'opened') return 'Ни один не открыт. Всё слито или закрыто.'
+  return `Нет запросов на слияние со статусом «${states.find((one) => one.value === state.value)?.label}».`
 })
 
 async function load() {
@@ -94,7 +94,7 @@ async function load() {
     total.value = response.total ?? requests.value.length
     selectedIds.value = selectedIds.value.filter(id => requests.value.some(mr => mr.id === id))
   } catch (caught) {
-    loadError.value = caught instanceof ApiError ? caught.message : 'The merge request list could not be loaded.'
+    loadError.value = caught instanceof ApiError ? caught.message : 'Список запросов на слияние не удалось загрузить.'
   } finally {
     loading.value = false
   }
@@ -148,15 +148,15 @@ function formatDate(value?: string) {
   return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date)
 }
 function stateLabel(mr: MergeRequest) {
-  if (mr.is_draft) return 'Draft'
-  return mr.state === 'opened' ? 'Open' : mr.state === 'merged' ? 'Merged' : 'Closed'
+  if (mr.is_draft) return 'Черновик'
+  return mr.state === 'opened' ? 'Открыт' : mr.state === 'merged' ? 'Слит' : 'Закрыт'
 }
 function copyListLink() {
   if (typeof window !== 'undefined' && navigator.clipboard) {
     void navigator.clipboard.writeText(window.location.href)
-    menuMessage.value = 'List link copied.'
+    menuMessage.value = 'Ссылка на список скопирована.'
   } else {
-    menuMessage.value = 'Copying is not supported by this browser.'
+    menuMessage.value = 'Копирование не поддерживается этим браузером.'
   }
 }
 function onHistoryToggle(event: Event) {
@@ -177,7 +177,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="pmr-list-page">
     <div class="pmr-list-topline">
-      <nav class="pmr-list-tabs" aria-label="Filter merge requests">
+      <nav class="pmr-list-tabs" aria-label="Фильтрация запросов на слияние">
         <button v-for="option in states" :key="option.value" type="button"
           :class="{ active: state === option.value }" @click="chooseState(option.value)">
           {{ option.label }} <span class="pmr-count">{{ counts[option.value] ?? 0 }}</span>
@@ -185,17 +185,17 @@ onBeforeUnmount(() => {
       </nav>
       <div class="pmr-list-actions">
         <button type="button" class="pmr-secondary-button" :aria-pressed="bulkMode"
-          :class="{ selected: bulkMode }" title="Toggle selection for bulk actions"
-          @click="bulkMode = !bulkMode; selectedIds = []">Bulk edit</button>
+          :class="{ selected: bulkMode }" title="Включить выделение для массовых действий"
+          @click="bulkMode = !bulkMode; selectedIds = []">Массовое редактирование</button>
         <NuxtLink v-if="canCreate" class="pmr-primary-button" :to="'/p/' + projectPath + '/-/merge_requests/new'">
-          <span aria-hidden="true">＋</span> New merge request
+          <span aria-hidden="true">＋</span> Новый запрос на слияние
         </NuxtLink>
         <details class="pmr-more-menu">
-          <summary aria-label="More merge request list actions" title="More actions">⋮</summary>
+          <summary aria-label="Ещё действия со списком запросов на слияние" title="Ещё действия">⋮</summary>
           <div class="pmr-more-popover">
-            <button type="button" @click="refresh">Refresh list</button>
-            <button type="button" @click="copyListLink">Copy list link</button>
-            <button type="button" disabled title="Bulk operations are not implemented yet">Export list</button>
+            <button type="button" @click="refresh">Обновить список</button>
+            <button type="button" @click="copyListLink">Скопировать ссылку на список</button>
+            <button type="button" disabled title="Массовые операции ещё не реализованы">Экспорт списка</button>
             <p v-if="menuMessage">{{ menuMessage }}</p>
           </div>
         </details>
@@ -204,7 +204,7 @@ onBeforeUnmount(() => {
 
     <div class="pmr-list-toolbar">
       <details class="pmr-history-filter" :open="historyOpen" @toggle="onHistoryToggle">
-        <summary title="Filter by activity date" aria-label="Filter by activity date">
+        <summary title="Фильтр по дате активности" aria-label="Фильтр по дате активности">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.2 8A7 7 0 1 1 3 12M3 3.5V8h4.5M10 5.5V10l3 2" /></svg>
           <svg class="pmr-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>
         </summary>
@@ -214,21 +214,21 @@ onBeforeUnmount(() => {
         </div>
       </details>
       <div class="pmr-searchbox">
-        <input v-model="query" type="search" placeholder="Search or filter results..." aria-label="Search merge requests"
+        <input v-model="query" type="search" placeholder="Поиск или фильтрация результатов..." aria-label="Поиск запросов на слияние"
           @keydown.enter.prevent="load">
-        <button type="button" title="Search" aria-label="Search merge requests" @click="load">
+        <button type="button" title="Поиск" aria-label="Поиск запросов на слияние" @click="load">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m13 13 4 4" /></svg>
         </button>
       </div>
       <div class="pmr-sort-control">
-        <select v-model="sort" aria-label="Sort merge requests">
-          <option value="created">Created date</option>
-          <option value="updated">Updated date</option>
-          <option value="title">Title</option>
-          <option value="state">Status</option>
+        <select v-model="sort" aria-label="Сортировка запросов на слияние">
+          <option value="created">Дата создания</option>
+          <option value="updated">Дата обновления</option>
+          <option value="title">Заголовок</option>
+          <option value="state">Статус</option>
         </select>
-        <button type="button" class="pmr-sort-direction" :title="direction === 'desc' ? 'Descending; click for ascending' : 'Ascending; click for descending'"
-          :aria-label="direction === 'desc' ? 'Descending; click for ascending' : 'Ascending; click for descending'"
+        <button type="button" class="pmr-sort-direction" :title="direction === 'desc' ? 'По убыванию; нажмите для сортировки по возрастанию' : 'По возрастанию; нажмите для сортировки по убыванию'"
+          :aria-label="direction === 'desc' ? 'По убыванию; нажмите для сортировки по возрастанию' : 'По возрастанию; нажмите для сортировки по убыванию'"
           @click="direction = direction === 'desc' ? 'asc' : 'desc'">
           <svg viewBox="0 0 20 20" aria-hidden="true" :class="{ ascending: direction === 'asc' }"><path d="M4 5h6M4 9h4M4 13h2M14 3v13m-4-4 4 4 4-4" /></svg>
         </button>
@@ -236,13 +236,13 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-if="bulkMode" class="pmr-bulk-notice">
-      <label><input type="checkbox" :checked="visibleRequests.length > 0 && selectedIds.length === visibleRequests.length" @change="toggleAllSelected"> Select all {{ visibleRequests.length }} shown</label>
-      <span>{{ selectedIds.length }} selected</span>
-      <span class="pmr-bulk-hint">Bulk updates are not available yet; selection is ready for review.</span>
+      <label><input type="checkbox" :checked="visibleRequests.length > 0 && selectedIds.length === visibleRequests.length" @change="toggleAllSelected"> Выбрать все {{ visibleRequests.length }} показанных</label>
+      <span>{{ selectedIds.length }} выбрано</span>
+      <span class="pmr-bulk-hint">Массовые обновления пока недоступны; выделение готово к просмотру.</span>
     </div>
 
     <div class="pmr-list-result-wrap">
-      <div v-if="loading" class="pmr-list-state">Loading merge requests…</div>
+      <div v-if="loading" class="pmr-list-state">Загрузка запросов на слияние…</div>
       <div v-else-if="loadError" class="pmr-list-state error">{{ loadError }}</div>
       <!-- Says what is missing rather than only that something is. An empty list under a
            tab with a number beside it is a reader's first impression of the whole project,
@@ -253,20 +253,20 @@ onBeforeUnmount(() => {
           {{ emptyHeadline }}
         </span>
         <NuxtLink class="pmr-create-link" :to="'/p/' + projectPath + '/-/merge_requests/new'">
-          New merge request
+          Новый запрос на слияние
         </NuxtLink>
       </div>
       <ul v-else class="pmr-result-list">
         <li v-for="mr in visibleRequests" :key="mr.id" class="pmr-result-row">
           <input v-if="bulkMode" v-model="selectedIds" class="pmr-row-select" type="checkbox" :value="mr.id"
-            :aria-label="'Select merge request !' + mr.iid">
+            :aria-label="'Выбрать запрос на слияние !' + mr.iid">
           <div class="pmr-result-copy">
             <NuxtLink class="pmr-result-title" :to="'/p/' + projectPath + '/-/merge_requests/' + mr.iid">
-              <span v-if="mr.is_draft" class="pmr-draft-tag">Draft</span>{{ mr.title }}
+              <span v-if="mr.is_draft" class="pmr-draft-tag">Черновик</span>{{ mr.title }}
             </NuxtLink>
             <div class="pmr-result-meta">
               <span>!{{ mr.iid }}</span><span aria-hidden="true">·</span>
-              <span>created {{ timeAgo(mr.created_at) }} by {{ mr.author_name || mr.author_username }}</span>
+              <span>создан {{ timeAgo(mr.created_at) }} пользователем {{ mr.author_name || mr.author_username }}</span>
 
             </div>
           </div>
@@ -275,16 +275,16 @@ onBeforeUnmount(() => {
               <svg v-if="mr.state !== 'closed'" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m7.5 12.2 3 3 6-6.3" /></svg>
               <svg v-else viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6m0-6-6 6" /></svg>
             </span>
-            <span class="pmr-row-updated">updated {{ timeAgo(mr.updated_at) }}</span>
+            <span class="pmr-row-updated">обновлён {{ timeAgo(mr.updated_at) }}</span>
           </div>
         </li>
       </ul>
     </div>
 
     <footer class="pmr-list-footer">
-      <label class="pmr-page-size">Show
-        <select :value="pageSize" aria-label="Number of items to show" @change="selectPageSize">
-          <option :value="20">20 items</option><option :value="50">50 items</option><option :value="100">100 items</option>
+      <label class="pmr-page-size">Показывать
+        <select :value="pageSize" aria-label="Количество элементов для отображения" @change="selectPageSize">
+          <option :value="20">20 элементов</option><option :value="50">50 элементов</option><option :value="100">100 элементов</option>
         </select>
       </label>
     </footer>

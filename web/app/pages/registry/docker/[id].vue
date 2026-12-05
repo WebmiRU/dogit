@@ -7,7 +7,7 @@
  */
 const route = useRoute()
 
-useHead({ title: 'Registry' })
+useHead({ title: 'Реестр' })
 </script>
 
 <template>

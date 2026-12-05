@@ -23,19 +23,19 @@ const known = computed(() => [...branches.value, ...tags.value].some((ref) => re
   <div style="display: flex; align-items: center; gap: 6px">
     <select
       :value="refName"
-      aria-label="Ref"
+      aria-label="Ревизия"
       style="width: auto; min-width: 170px"
       @change="emit('change', ($event.target as HTMLSelectElement).value)"
     >
       <!-- A ref that is not in the list is still selected, so the control never
            silently disagrees with the page it is on. -->
       <option v-if="!known && refName" :value="refName">{{ refName }}</option>
-      <optgroup v-if="branches.length" label="Branches">
+      <optgroup v-if="branches.length" label="Ветви">
         <option v-for="branch in branches" :key="branch.name" :value="branch.name">
           {{ branch.name }}
         </option>
       </optgroup>
-      <optgroup v-if="tags.length" label="Tags">
+      <optgroup v-if="tags.length" label="Теги">
         <option v-for="tag in tags" :key="tag.name" :value="tag.name">
           {{ tag.name }}
         </option>

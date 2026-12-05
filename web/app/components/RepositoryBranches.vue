@@ -86,14 +86,14 @@ onBeforeUnmount(() => {
 
 async function remove(name: string) {
   closeMenu()
-  if (!confirm(`Delete branch ${name}?`)) return
+  if (!confirm(`Удалить ветвь ${name}?`)) return
   pending.value = name
   error.value = ''
   try {
     await api.delete(`/projects/${props.projectId}/repository/branches/${encodeURIComponent(name)}`)
     emit('refs-changed')
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     pending.value = null
   }
@@ -106,27 +106,27 @@ async function remove(name: string) {
 
     <div>
       <div class="toolbar repository-toolbar repository-page-toolbar">
-        <strong>Branches ({{ allBranches.length }})</strong>
+        <strong>Ветви ({{ allBranches.length }})</strong>
         <div class="spacer" />
         <div class="field" style="max-width: 260px; margin: 0">
-          <input v-model="filter" type="search" placeholder="Filter branches" />
+          <input v-model="filter" type="search" placeholder="Поиск ветвей" />
         </div>
       </div>
 
-      <div v-if="allBranches.length === 0" class="empty">No branches yet.</div>
+      <div v-if="allBranches.length === 0" class="empty">Ветвей пока нет.</div>
       <div v-else-if="branches.length === 0" class="empty">
-        No branch matches “{{ filter }}”.
+        Ни одна ветвь не соответствует «{{ filter }}».
       </div>
       <div v-else class="repository-table-wrap">
         <table class="admin-table repository-flat-table branches-table">
-          <thead><tr><th>Branch</th><th>Last commit</th><th>Updated</th><th class="numeric">Actions</th></tr></thead>
+          <thead><tr><th>Ветвь</th><th>Последний коммит</th><th>Обновлена</th><th class="numeric">Действия</th></tr></thead>
           <tbody>
             <tr v-for="branch in branches" :key="branch.name">
               <td>
                 <div class="branch-name-line">
                   <NuxtLink class="name" :to="repoViewUrl(projectPath, 'tree', branch.name)">{{ branch.name }}</NuxtLink>
-                  <span v-if="isDefault(branch.name)" class="badge badge-green badge-label">Default</span>
-                  <span v-if="branch.name === refName" class="badge badge-neutral badge-label">Current</span>
+                  <span v-if="isDefault(branch.name)" class="badge badge-green badge-label">По умолчанию</span>
+                  <span v-if="branch.name === refName" class="badge badge-neutral badge-label">Текущая</span>
                 </div>
               </td>
               <td class="mono small">{{ branch.target.slice(0, 10) }}</td>
@@ -137,7 +137,7 @@ async function remove(name: string) {
                   type="button"
                   aria-haspopup="menu"
                   :aria-expanded="open === branch.name"
-                  :aria-label="`Actions for branch ${branch.name}`"
+                  :aria-label="`Действия для ветви ${branch.name}`"
                   @click="showMenu(branch.name, $event)"
                 >⋯</button>
               </td>
@@ -154,7 +154,7 @@ async function remove(name: string) {
           :style="{ top: `${panel.top}px`, left: `${panel.left}px` }"
         >
           <NuxtLink :to="repoViewUrl(projectPath, 'tree', openedBranch.name)" @click="closeMenu">
-            Open record
+            Открыть
           </NuxtLink>
           <button
             v-if="!isDefault(openedBranch.name)"
@@ -163,7 +163,7 @@ async function remove(name: string) {
             :disabled="pending === openedBranch.name"
             @click="remove(openedBranch.name)"
           >
-            {{ pending === openedBranch.name ? 'Deleting…' : 'Delete' }}
+            {{ pending === openedBranch.name ? 'Удаление…' : 'Удалить' }}
           </button>
         </div>
       </Teleport>

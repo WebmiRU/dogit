@@ -173,9 +173,9 @@ const submittedBy = computed(() => {
   return actor?.name || actor?.username || pipeline.value?.author_name || pipeline.value?.source || ''
 })
 const sourceLabel = computed(() => {
-  if (pipeline.value?.source === 'push') return 'branch'
-  if (pipeline.value?.source === 'tag') return 'tag'
-  return pipeline.value?.source || 'pipeline'
+  if (pipeline.value?.source === 'push') return 'ветвь'
+  if (pipeline.value?.source === 'tag') return 'тег'
+  return pipeline.value?.source || 'пайплайн'
 })
 const queueDuration = computed(() => {
   if (!pipeline.value?.started_at) return ''
@@ -278,7 +278,7 @@ async function load() {
 
     if (selectedIID.value !== null) await fetchLog(jobByIID.value.get(selectedIID.value)!)
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -374,10 +374,10 @@ async function followLoop() {
     // time the page is opened afresh after that.
     if (sawItLive && !outcome) {
       if (pipeline.value?.status === 'success') {
-        notify(`Pipeline #${props.runIid} passed`, { type: 'success' })
+        notify(`Пайплайн #${props.runIid} завершился успешно`, { type: 'success' })
         outcome = 'passed'
       } else if (pipeline.value?.status === 'failed') {
-        notify(`Pipeline #${props.runIid} failed`, { type: 'error' })
+        notify(`Пайплайн #${props.runIid} завершился неудачей`, { type: 'error' })
         outcome = 'failed'
       }
     }
@@ -453,18 +453,18 @@ async function rerun() {
     // Run this pipeline's ref again, not the project's default branch. A tag can have
     // its own stages and deploy rules, so substituting main silently changes the run.
     const ref = pipeline.value?.ref?.trim()
-    if (!ref) throw new Error('The original pipeline ref is unavailable; cannot rerun safely')
+    if (!ref) throw new Error('Исходный ref пайплайна недоступен; безопасный перезапуск невозможен')
 
     const answer = await api.post<{ pipeline: ModulePipeline }>(
       `/projects/${apiRef.value}/pipelines`,
       { ref },
     )
-    notify(`Pipeline #${answer.pipeline.iid} started for ${ref}`, { type: 'success' })
+    notify(`Пайплайн #${answer.pipeline.iid} запущен для ${ref}`, { type: 'success' })
     await navigateTo(`/p/${props.projectPath}/-/pipelines/${answer.pipeline.iid}`)
   } catch (caught) {
     error.value = caught instanceof ApiError
       ? caught.message
-      : caught instanceof Error ? caught.message : 'the request failed'
+      : caught instanceof Error ? caught.message : 'запрос не удался'
   } finally {
     starting.value = false
   }
@@ -511,20 +511,20 @@ watch(() => props.runIid, async () => {
 
 <template>
   <div class="pipeline-run-page">
-    <div v-if="loading && !pipeline" class="spinner">Loading the run…</div>
+    <div v-if="loading && !pipeline" class="spinner">Загрузка запуска…</div>
 
     <div v-else-if="error && !pipeline" class="alert alert-error">{{ error }}</div>
 
     <template v-else-if="pipeline">
       <div class="p2-breadcrumbs pipeline-run-breadcrumbs">
-        <NuxtLink :to="'/p/' + projectPath + '/-/pipelines'">Pipelines</NuxtLink>
+        <NuxtLink :to="'/p/' + projectPath + '/-/pipelines'">Пайплайны</NuxtLink>
         <b>/</b>
         <strong>#{{ pipeline.iid }}</strong>
       </div>
 
       <section class="p2-run-summary">
         <button class="p2-delete" type="button" :disabled="starting" @click="rerun">
-          {{ starting ? 'Starting…' : 'Run again' }}
+          {{ starting ? 'Запуск…' : 'Запустить снова' }}
         </button>
         <h1>#{{ pipeline.iid }}</h1>
         <div class="p2-summary-status">
@@ -532,16 +532,16 @@ watch(() => props.runIid, async () => {
             {{ statusText[pipeline.status] }}
           </span>
           <span>
-            Created {{ timeAgo(pipeline.created_at) }}
-            <template v-if="submittedBy">by <strong>{{ submittedBy }}</strong></template>
-            <template v-if="pipeline.finished_at">, finished {{ timeAgo(pipeline.finished_at) }}</template>
+            Создан {{ timeAgo(pipeline.created_at) }}
+            <template v-if="submittedBy">пользователем <strong>{{ submittedBy }}</strong></template>
+            <template v-if="pipeline.finished_at">, завершён {{ timeAgo(pipeline.finished_at) }}</template>
           </span>
         </div>
 
         <div class="p2-commit-line">
-          <span>For commit</span>
+          <span>Для коммита</span>
           <code>{{ pipeline.sha.slice(0, 8) }}</code>
-          <span class="p2-commit-title">{{ pipeline.title || 'Commit message unavailable' }}</span>
+          <span class="p2-commit-title">{{ pipeline.title || 'Сообщение коммита недоступно' }}</span>
         </div>
 
         <div class="p2-pipeline-meta">
@@ -551,21 +551,21 @@ watch(() => props.runIid, async () => {
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <circle cx="5" cy="8" r="3"/><circle cx="11" cy="8" r="3"/>
             </svg>
-            {{ jobCount }} {{ jobCount === 1 ? 'job' : 'jobs' }}
+            {{ jobCount }} {{ jobCount === 1 ? 'задача' : 'задач' }}
           </span>
           <span class="p2-meta-item">
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <circle cx="8" cy="8" r="6"/><path d="M8 4v4l3 2"/>
             </svg>
-            {{ running ? 'In progress' : formatDuration(pipeline.duration_ms) }}
-            <template v-if="queueDuration">, queued for {{ queueDuration }}</template>
+            {{ running ? 'Выполняется' : formatDuration(pipeline.duration_ms) }}
+            <template v-if="queueDuration">, в очереди {{ queueDuration }}</template>
           </span>
         </div>
       </section>
 
       <div v-if="error" class="alert alert-error pipeline-run-error">{{ error }}</div>
       <div v-if="pending && !running" class="alert alert-info pipeline-run-notice">
-        Waiting for a runner to take this pipeline.
+        Waiting for a runner to take this pipeline. →        Ожидание, когда раннер возьмёт этот пайплайн.
       </div>
 
       <nav class="p2-content-tabs" aria-label="Pipeline tabs" role="tablist">

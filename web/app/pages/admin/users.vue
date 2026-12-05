@@ -42,7 +42,7 @@ async function load() {
     users.value = answer.users
     total.value = answer.total
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -59,15 +59,16 @@ const admins = computed(() => users.value.filter((one) => one.is_admin).length)
   <div>
     <div class="repo-head">
       <div class="title">
-        <h1 class="page-title" style="margin: 0">Users</h1>
+        <h1 class="page-title" style="margin: 0">Пользователи</h1>
         <p class="page-subtitle">
-          Everyone with an account on this instance, and what they can reach.
+          Все, у кого есть учётная запись на этом экземпляре, и то, к чему они
+          имеют доступ.
         </p>
       </div>
     </div>
 
     <div v-if="!user?.is_admin" class="alert alert-info">
-      This page requires administrator rights.
+      Эта страница требует прав администратора.
     </div>
 
     <template v-else>
@@ -78,31 +79,31 @@ const admins = computed(() => users.value.filter((one) => one.is_admin).length)
           v-model="filter"
           class="users-filter"
           type="search"
-          placeholder="Filter by name or username"
-          aria-label="Filter users"
+          placeholder="Фильтр по имени или имени пользователя"
+          aria-label="Фильтр пользователей"
           @keyup.enter="load"
         />
-        <button class="btn" type="button" @click="load">Search</button>
+        <button class="btn" type="button" @click="load">Поиск</button>
       </div>
 
       <div class="users-summary">
-        <span>{{ total }} {{ total === 1 ? 'account' : 'accounts' }}</span>
-        <span>{{ admins }} {{ admins === 1 ? 'administrator' : 'administrators' }}</span>
+        <span>{{ total }} {{ total === 1 ? 'учётная запись' : 'учётных записей' }}</span>
+        <span>{{ admins }} {{ admins === 1 ? 'администратор' : 'администраторов' }}</span>
       </div>
 
-      <div v-if="loading" class="spinner">Loading users…</div>
+      <div v-if="loading" class="spinner">Загрузка пользователей…</div>
 
-      <div v-else-if="users.length === 0" class="card empty">Nobody matches that.</div>
+      <div v-else-if="users.length === 0" class="card empty">Никто не соответствует этому.</div>
 
       <table v-else class="admin-table users-table">
         <thead>
           <tr>
-            <th>User</th>
+            <th>Пользователь</th>
             <th>Email</th>
-            <th class="numeric">Projects</th>
-            <th class="numeric">Keys</th>
-            <th>Joined</th>
-            <th>Last seen</th>
+            <th class="numeric">Проекты</th>
+            <th class="numeric">Ключи</th>
+            <th>Регистрация</th>
+            <th>Последнее подключение</th>
           </tr>
         </thead>
         <tbody>
@@ -113,7 +114,7 @@ const admins = computed(() => users.value.filter((one) => one.is_admin).length)
                 <div>
                   <div class="who-name">
                     {{ one.name || one.username }}
-                    <span v-if="one.is_admin" class="badge badge-private">Admin</span>
+                    <span v-if="one.is_admin" class="badge badge-private">Админ</span>
                   </div>
                   <div class="muted small mono">{{ one.username }}</div>
                 </div>
@@ -124,7 +125,7 @@ const admins = computed(() => users.value.filter((one) => one.is_admin).length)
             <td class="numeric mono">{{ one.ssh_keys ?? '—' }}</td>
             <td class="muted small">{{ timeAgo(one.created_at) }}</td>
             <td class="muted small">
-              {{ one.last_sign_in ? timeAgo(one.last_sign_in) : 'never' }}
+              {{ one.last_sign_in ? timeAgo(one.last_sign_in) : 'никогда' }}
             </td>
           </tr>
         </tbody>

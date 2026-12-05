@@ -25,7 +25,7 @@ async function load() {
       { ref: props.refName, path: props.path },
     )
   } catch (caught) {
-    loadError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    loadError.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     loading.value = false
   }
@@ -86,15 +86,15 @@ function icon(entry: TreeEntry) {
       <span v-if="tree" class="muted mono">{{ tree.sha.slice(0, 8) }}</span>
     </div>
 
-    <div v-if="loading" class="spinner">Loading files…</div>
+    <div v-if="loading" class="spinner">Загрузка файлов…</div>
     <div v-else-if="loadError" class="alert alert-error" style="margin: 16px">{{ loadError }}</div>
     <div v-else-if="isEmpty" class="empty">
-      This directory is empty.
+      Эта папка пуста.
     </div>
     <div v-else class="repository-table-wrap">
       <table class="admin-table repository-tree-table">
         <thead>
-          <tr><th>Name</th><th class="numeric">Size</th></tr>
+          <tr><th>Имя</th><th class="numeric">Размер</th></tr>
         </thead>
         <tbody>
           <tr v-if="path">

@@ -68,7 +68,7 @@ const searched = ref(false)
 
 async function compare() {
   if (!from.value || !to.value || from.value === to.value) {
-    error.value = 'Pick two different refs.'
+    error.value = 'Выберите две разные ревизии.'
     return
   }
 
@@ -83,7 +83,7 @@ async function compare() {
     stats.value = response.stats ?? null
     searched.value = true
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
     files.value = []
     stats.value = null
   } finally {
@@ -96,12 +96,12 @@ async function compare() {
 <template>
   <div>
     <div class="card" style="margin-bottom: 16px">
-      <div class="card-header"><strong>Compare</strong></div>
+      <div class="card-header"><strong>Сравнить</strong></div>
       <div class="card-body">
         <form class="compare-form" @submit.prevent="compare">
           <div class="compare-ref-pair">
             <div class="field">
-              <label for="compare-from">Compare</label>
+              <label for="compare-from">Сравнить</label>
               <select id="compare-from" v-model="from">
                 <option v-for="ref in allRefs" :key="`from-${ref.name}`" :value="ref.name">
                   {{ ref.name }}
@@ -112,7 +112,7 @@ async function compare() {
             <div class="arrow" aria-hidden="true">→</div>
 
             <div class="field">
-              <label for="compare-to">with</label>
+              <label for="compare-to">с</label>
               <select id="compare-to" v-model="to">
                 <option v-for="ref in allRefs" :key="`to-${ref.name}`" :value="ref.name">
                   {{ ref.name }}
@@ -122,7 +122,7 @@ async function compare() {
           </div>
 
           <button class="btn btn-primary" type="submit" :disabled="loading">
-            {{ loading ? 'Comparing…' : 'Compare' }}
+            {{ loading ? 'Сравнение…' : 'Сравнить' }}
           </button>
         </form>
       </div>
@@ -135,14 +135,14 @@ async function compare() {
         <strong>{{ from }} → {{ to }}</strong>
         <div class="spacer" />
         <template v-if="stats">
-          <span class="muted">{{ stats.files_changed }} {{ stats.files_changed === 1 ? 'file' : 'files' }}</span>
+          <span class="muted">{{ stats.files_changed }} {{ stats.files_changed === 1 ? 'файл' : 'файлов' }}</span>
           <span class="add">+{{ stats.additions }}</span>
           <span class="del">−{{ stats.deletions }}</span>
         </template>
       </div>
 
       <div v-if="files.length === 0" class="empty">
-        These refs point at the same content.
+        Эти ревизии указывают на одинаковое содержимое.
       </div>
       <div v-else class="card-body">
         <DiffFile

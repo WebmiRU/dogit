@@ -357,7 +357,7 @@ const steps = computed<Step[]>(() => {
           <!-- The numbers only. The sentence above says what is being counted —
                layers, pods, manifests — and guessing a noun here would put a word
                on the page that the module never said. -->
-          <span class="pod-count mono">{{ step.counts.done }} of {{ step.counts.of }}</span>
+          <span class="pod-count mono">{{ step.counts.done }} из {{ step.counts.of }}</span>
           <span
             class="step-bar"
             role="progressbar"

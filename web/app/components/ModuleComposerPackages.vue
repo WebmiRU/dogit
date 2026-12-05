@@ -34,7 +34,7 @@ function endpoint(): string {
 
 async function load() {
   if (!endpoint()) {
-    error.value = 'The module has no published address. Set Public address in Settings.'
+    error.value = 'У модуля нет опубликованного адреса. Задайте Публичный адрес в Настройках.'
     loading.value = false
     return
   }
@@ -44,7 +44,7 @@ async function load() {
   try {
     const response = await fetch(endpoint() + '/catalog', { headers: { Accept: 'application/json' } })
     if (!response.ok) {
-      throw new Error('The module answered HTTP ' + response.status)
+      throw new Error('Модуль ответил HTTP ' + response.status)
     }
     const data = await response.json() as ComposerCatalog
     packages.value = data.packages ?? []
@@ -55,7 +55,7 @@ async function load() {
       bytes: data.cached_archive_bytes ?? 0,
     }
   } catch (caught) {
-    error.value = caught instanceof Error ? caught.message : 'Could not read the Composer catalog.'
+    error.value = caught instanceof Error ? caught.message : 'Не удалось прочитать каталог Composer.'
   } finally {
     loading.value = false
   }
@@ -87,36 +87,36 @@ watch(() => props.address, () => void load())
   <section>
     <div class="repo-head">
       <div class="title">
-        <h2 class="page-title">Composer packages</h2>
-        <p class="page-subtitle">Cached metadata and ZIP archives served by this module.</p>
+        <h2 class="page-title">Пакеты Composer</h2>
+        <p class="page-subtitle">Кэшированные метаданные и ZIP-архивы, которые отдаёт этот модуль.</p>
       </div>
-      <button class="btn" type="button" :disabled="loading" @click="load">Refresh</button>
+      <button class="btn" type="button" :disabled="loading" @click="load">Обновить</button>
     </div>
 
     <div v-if="error" class="alert alert-error">{{ error }}</div>
-    <div v-if="loading && packages.length === 0" class="spinner">Reading Composer catalog…</div>
+    <div v-if="loading && packages.length === 0" class="spinner">Чтение каталога Composer…</div>
 
     <template v-else>
       <div class="images-summary">
-        <span>{{ summary.packages }} packages</span>
-        <span>{{ summary.versions }} versions</span>
-        <span>{{ summary.archives }} cached ZIPs</span>
+        <span>{{ summary.packages }} пакетов</span>
+        <span>{{ summary.versions }} версий</span>
+        <span>{{ summary.archives }} кэшированных ZIP</span>
         <strong>{{ formatBytes(summary.bytes) }}</strong>
       </div>
 
       <div v-if="packages.length === 0 && !error" class="card empty">
-        No package metadata has been requested yet. The first Composer install will populate this catalog.
+        Метаданные пакетов ещё не запрашивались. Первая установка Composer наполнит этот каталог.
       </div>
 
       <table v-else-if="packages.length" class="admin-table">
         <thead>
           <tr>
-            <th>Package</th>
-            <th>Version</th>
-            <th>Archive</th>
-            <th class="numeric">Size</th>
-            <th>Metadata fetched</th>
-            <th>ZIP cached</th>
+            <th>Пакет</th>
+            <th>Версия</th>
+            <th>Архив</th>
+            <th class="numeric">Размер</th>
+            <th>Метаданные получены</th>
+            <th>ZIP в кэше</th>
           </tr>
         </thead>
         <tbody>
@@ -124,16 +124,16 @@ watch(() => props.address, () => void load())
             <tr class="composer-package-heading">
               <td class="mono" colspan="6">
                 <strong>{{ pkg.name }}</strong>
-                <span class="muted small">· {{ pkg.version_count }} versions</span>
+                <span class="muted small">· {{ pkg.version_count }} версий</span>
               </td>
             </tr>
             <tr v-for="version in pkg.versions" :key="pkg.name + ':' + version.version">
               <td class="muted small">↳</td>
               <td class="mono">{{ version.version }}</td>
               <td>
-                <span v-if="!version.archive_available" class="badge">source only</span>
-                <span v-else-if="version.archive_cached" class="badge badge-green">cached</span>
-                <span v-else class="badge">not cached</span>
+                <span v-if="!version.archive_available" class="badge">только исходный код</span>
+                <span v-else-if="version.archive_cached" class="badge badge-green">в кэше</span>
+                <span v-else class="badge">не в кэше</span>
               </td>
               <td class="numeric mono small">{{ version.archive_cached ? formatBytes(version.archive_size_bytes) : '—' }}</td>
               <td class="muted small">{{ formatDate(pkg.last_fetched_at) }}</td>

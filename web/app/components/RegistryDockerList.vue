@@ -51,7 +51,7 @@ async function load() {
     pages.value = answer.pages
     perPage.value = answer.per_page
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -72,10 +72,10 @@ watch(page, () => void load())
 
 /** Which ten of how many, for the left of the pager. */
 const range = computed(() => {
-  if (total.value === 0) return 'none'
+  if (total.value === 0) return 'ничего'
   const first = (page.value - 1) * perPage.value + 1
   const last = Math.min(first + registries.value.length - 1, total.value)
-  return `${first}–${last} of ${total.value}`
+  return `${first}–${last} из ${total.value}`
 })
 
 /**
@@ -102,13 +102,13 @@ function go(to: number) {
 function sourceOf(reg: DockerRegistry): { label: string; title: string } {
   if (reg.source === 'module') {
     return {
-      label: 'module',
-      title: 'A registry this instance runs. Its address and its settings live on the module’s own page, which is where they are changed.',
+      label: 'модуль',
+      title: 'Реестр, который работает на этом экземпляре. Его адрес и настройки хранятся на странице самого модуля, там же они и изменяются.',
     }
   }
   return {
-    label: 'written',
-    title: 'An address an administrator wrote down. Edited here.',
+    label: 'записан',
+    title: 'Адрес, который записал администратор. Изменяется здесь.',
   }
 }
 
@@ -135,13 +135,13 @@ function switches(reg: DockerRegistry): string[] {
     // is worth knowing about it here: a registry module that is not answering is not a fact
     // about how images are pushed, it is a fact about why they stopped being.
     if (reg.status) said.push(reg.status)
-    if (!reg.enabled) said.push('switched off')
-    if (reg.published === false) said.push('publishes no address')
+    if (!reg.enabled) said.push('отключён')
+    if (reg.published === false) said.push('не публикует адрес')
     return said
   }
-  if (reg.enabled === false) said.push('off')
-  if (reg.insecure_tls) said.push('no TLS check')
-  if (reg.login && !reg.has_password) said.push('login, no password')
+  if (reg.enabled === false) said.push('выкл')
+  if (reg.insecure_tls) said.push('без проверки TLS')
+  if (reg.login && !reg.has_password) said.push('логин, без пароля')
   return said
 }
 
@@ -155,42 +155,41 @@ function labelOf(reg: DockerRegistry): string {
   <div>
     <div class="repo-head">
       <div class="title">
-        <h1 class="page-title" style="margin: 0">Docker registries</h1>
+        <h1 class="page-title" style="margin: 0">Реестры Docker</h1>
         <p class="page-subtitle">
-          Addresses, credentials and how each one is reached. The ones this instance runs as
-          a module come first and are changed on the module’s own page; the rest are written
-          down here.
+          Адреса, учётные данные и способ подключения к каждому. Те, что этот экземпляр
+          запускает как модуль, идут первыми и изменяются на странице самого модуля;
+          остальные записываются здесь.
         </p>
       </div>
       <button class="btn btn-primary registry-new" type="button" @click="navigateTo('/registry/docker/new')">
         <span class="registry-new-plus" aria-hidden="true">＋</span>
-        New registry
+        Новый реестр
       </button>
     </div>
 
     <div v-if="!user?.is_admin" class="alert alert-info">
-      This page requires administrator rights.
+      Эта страница требует прав администратора.
     </div>
 
     <template v-else>
       <div v-if="error" class="alert alert-error">{{ error }}</div>
 
-      <div v-if="loading && registries.length === 0" class="spinner">Loading registries…</div>
+      <div v-if="loading && registries.length === 0" class="spinner">Загрузка реестров…</div>
 
       <div v-else-if="!loading && registries.length === 0" class="card empty">
-        No registries are written down. A registry is an address — a host, a port if it
-        has one — plus whatever it needs to be reached: a login for a private one, nothing
-        for a public one.
+        Реестры не записаны. Реестр — это адрес: хост, порт, если он есть, — плюс всё,
+        что нужно для подключения: логин для приватного реестра и ничего для публичного.
       </div>
 
       <table v-else class="admin-table images-table">
         <thead>
           <tr>
-            <th>Registry</th>
-            <th>Source</th>
-            <th>Address</th>
-            <th>Login</th>
-            <th>How it is reached</th>
+            <th>Реестр</th>
+            <th>Источник</th>
+            <th>Адрес</th>
+            <th>Логин</th>
+            <th>Подключение</th>
           </tr>
         </thead>
         <tbody>
@@ -222,7 +221,7 @@ function labelOf(reg: DockerRegistry): string {
             </td>
             <td>
               <code v-if="reg.url">{{ reg.url }}</code>
-              <span v-else class="muted">publishes no address</span>
+              <span v-else class="muted">не публикует адрес</span>
             </td>
             <td>
               <span v-if="reg.login">{{ reg.login }}</span>
@@ -240,11 +239,11 @@ function labelOf(reg: DockerRegistry): string {
         <span class="muted small">{{ range }}</span>
         <div class="spacer" />
         <button class="btn btn-small" type="button" :disabled="page <= 1" @click="go(page - 1)">
-          Previous
+          Назад
         </button>
-        <span class="muted small">page {{ page }} of {{ pages }}</span>
+        <span class="muted small">страница {{ page }} из {{ pages }}</span>
         <button class="btn btn-small" type="button" :disabled="page >= pages" @click="go(page + 1)">
-          Next
+          Далее
         </button>
       </div>
     </template>

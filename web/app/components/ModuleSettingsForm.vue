@@ -415,7 +415,7 @@ async function load() {
     )
     fill(answer)
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не выполнен'
   }
 }
 
@@ -552,13 +552,13 @@ async function saveAll() {
     }
     notify(
       keys.length === 1
-        ? `Saved ${keys[0]} for ${props.module.name}`
-        : `Saved ${keys.length} settings for ${props.module.name}`,
+        ? `Сохранено ${keys[0]} для ${props.module.name}`
+        : `Сохранено ${keys.length} настроек для ${props.module.name}`,
       { type: 'success' },
     )
     emit('saved')
   } catch (caught) {
-    const message = caught instanceof ApiError ? caught.message : 'the request failed'
+    const message = caught instanceof ApiError ? caught.message : 'запрос не выполнен'
     error.value = message
     notify(message, { type: 'error', timer: 0 })
   } finally {
@@ -583,9 +583,9 @@ async function saveOne(key: string, value: unknown) {
     await api.put(`/modules/${props.module.id}/settings/bulk?${scopeQuery.value}`, {
       values: { [key]: value },
     })
-    notify(`Saved ${key} for ${props.module.name}`, { type: 'success' })
+    notify(`Сохранено ${key} для ${props.module.name}`, { type: 'success' })
   } catch (caught) {
-    const message = caught instanceof ApiError ? caught.message : 'the request failed'
+    const message = caught instanceof ApiError ? caught.message : 'запрос не выполнен'
     error.value = message
     notify(message, { type: 'error', timer: 0 })
   } finally {
@@ -640,7 +640,7 @@ async function reset(spec: SettingSpec) {
     )
     await load()
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не выполнен'
   } finally {
     busy.value = false
   }
@@ -838,11 +838,11 @@ async function removeEntry(spec: SettingSpec, row: SettingEntry) {
     const value = listSettable(spec, rows)
     await saveOne(spec.key, value === undefined ? [] : value)
     await load()
-    notify(`${title} is no longer a row of this form`, { type: 'success', timer: 5 })
+    notify(`${title} больше не строка этой формы`, { type: 'success', timer: 5 })
     emit('saved')
   } catch (caught) {
     values.value = { ...values.value, [spec.key]: before }
-    const message = caught instanceof ApiError ? caught.message : 'the request failed'
+    const message = caught instanceof ApiError ? caught.message : 'запрос не выполнен'
     error.value = message
     notify(message, { type: 'error', timer: 0 })
   } finally {
@@ -890,10 +890,10 @@ function rowAutoDeploy(row: SettingEntry): boolean {
  * not enough to tell them apart and guessing is worse than reading.
  */
 const inheritedNote = [
-  'Autodeploy: whether a push or a tag may deploy to this place by itself.',
-  'Off means the run still happens and the image is still built — only the',
-  'deployment to this place waits for somebody to start it by hand.',
-  'In use: whether this project may deploy here at all.',
+  'Авторазвёртывание: может ли пуш или тег развернуть в это место самостоятельно.',
+  'Выкл означает, что запуск всё равно происходит и образ всё равно строится —',
+  'только развёртывание в это место ждёт, пока кто-нибудь не запустит его вручную.',
+  'Используется: может ли этот проект развёртываться сюда вообще.',
 ].join(' ')
 
 /**
@@ -933,7 +933,7 @@ function entryTitle(spec: SettingSpec, row: SettingEntry): string {
   // called — the name it has where it was written, which is not a value to save here.
   const label = asString(row.dogit_row_name).trim()
   if (label) return label
-  return 'a new row'
+  return 'новая строка'
 }
 
 onMounted(() => {
@@ -976,8 +976,8 @@ function declaresRegistryField(specs: SettingSpec[]): boolean {
 /** What a text field shows when it holds nothing: the value from above, if there is one. */
 function inheritedPlaceholder(spec: SettingSpec, row: SettingEntry, field: SettingSpec): string {
   const fromAbove = inheritedOf(spec, row, field.key)
-  if (fromAbove) return `${fromAbove} — decided above`
-  if (inheritedNow(spec, row, field.key)) return 'inherited'
+  if (fromAbove) return `${fromAbove} — решено выше`
+  if (inheritedNow(spec, row, field.key)) return 'унаследовано'
   return field.default !== undefined ? String(field.default) : ''
 }
 
@@ -997,6 +997,25 @@ function inheritedPlaceholder(spec: SettingSpec, row: SettingEntry, field: Setti
  * saving that would quietly change where the images come from.
  */
 const otherRegistryChoice = 'dogit:another-registry'
+
+/**
+ * How an enum option is shown, which is not the value that is saved.
+ *
+ * The module declares the options as the values it accepts, and they are sent back
+ * exactly as they came — "group" is "group" to the core, whatever the page calls it.
+ * What the page calls it is the reader's business: "group" and "own" are the source
+ * switch of a registry, and a reader who is asked "group or own?" is being asked
+ * about a word rather than about their registry. The label for a value nobody mapped
+ * is the value itself, because a page that made one up would be a page guessing at
+ * the module's meaning.
+ */
+const enumLabels: Record<string, string> = {
+  group: 'от группы',
+  own: 'свой',
+}
+function enumLabel(option: string): string {
+  return enumLabels[option] ?? option
+}
 
 /**
  * How two addresses are compared, which is the way the core compares them too.
@@ -1022,7 +1041,7 @@ function registrySpelling(options: { value: string; label: string }[], value: st
 function registryOptions(value: string, fromAbove = ''): { value: string; label: string }[] {
   const chosen = value.trim()
   const options = [
-    { value: '', label: '— not chosen —' },
+    { value: '', label: '— не выбран —' },
     ...registries.value.map((reg) => ({
       value: reg.url,
       label: reg.name ? `${reg.name} — ${reg.url}` : reg.url,
@@ -1034,17 +1053,17 @@ function registryOptions(value: string, fromAbove = ''): { value: string; label:
   // form has to be able to see it without going to the module's page to find out.
   const inherited = fromAbove.trim()
   if (inherited !== '') {
-    options.unshift({ value: inherited, label: `${inherited} — decided above` })
+    options.unshift({ value: inherited, label: `${inherited} — решено выше` })
   }
 
   const known = options.some((option) => registryAddress(option.value) === registryAddress(chosen))
   if (chosen !== '' && !known) {
     options.push({
       value: chosen,
-      label: `${chosen} (not in the list of registries — deployments are refused)`,
+      label: `${chosen} (нет в списке реестров — развёртывания отклоняются)`,
     })
   }
-  options.push({ value: otherRegistryChoice, label: 'another address…' })
+  options.push({ value: otherRegistryChoice, label: 'другой адрес…' })
   return options
 }
 
@@ -1126,7 +1145,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
     <div v-if="error" class="alert alert-error">{{ error }}</div>
 
     <div v-if="!module.manifest?.settings?.length" class="muted small">
-      This module declared no settings.
+      Этот модуль не объявил настроек.
     </div>
 
     <div v-else>
@@ -1156,7 +1175,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                 class="setting-entry-origin"
                 :class="{ ours: rowIsOurs(spec, row) }"
               >
-                {{ rowIsOurs(spec, row) ? 'changed here' : 'inherited' }}
+                {{ rowIsOurs(spec, row) ? 'изменено здесь' : 'унаследовано' }}
               </span>
               <!-- Two switches, and both are answers about this row alone.
                    "In use" asks whether this project may deploy here at all; "Autodeploy"
@@ -1184,7 +1203,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                 >
                   <span class="knob" />
                 </button>
-                <span class="row-switch-name">Autodeploy</span>
+                <span class="row-switch-name">Авторазвёртывание</span>
               </label>
               <label class="row-switch">
                 <button
@@ -1198,7 +1217,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                 >
                   <span class="knob" />
                 </button>
-                <span class="row-switch-name">In use</span>
+                <span class="row-switch-name">Используется</span>
               </label>
               </div>
               <button
@@ -1208,10 +1227,10 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                 :disabled="busy || !mayEdit"
                 @click="removeEntry(spec, row)"
               >
-                Remove
+                Удалить
               </button>
               <span v-else-if="!onlyRow" class="row-inherited-note">
-                written above — edit it there, or switch it off here
+                записано выше — измените его там или отключите здесь
               </span>
             </div>
 
@@ -1244,8 +1263,8 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                 :aria-checked="row[field.key] === true"
                 :disabled="!mayEdit"
                 :title="inheritedNow(spec, row, field.key)
-                  ? 'not decided here — switch it on to decide it here'
-                  : (row[field.key] === true ? 'On' : 'Off')"
+                  ? 'не решено здесь — включите, чтобы решить здесь'
+                  : (row[field.key] === true ? 'Вкл' : 'Выкл')"
                 @click="toggleBool(row, field.key)"
               >
                 <span class="knob" />
@@ -1258,7 +1277,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                 @change="setField(spec, row, field.key, $event)"
               >
                 <option v-for="option in field.options ?? []" :key="option" :value="option">
-                  {{ option }}
+                  {{ enumLabel(option) }}
                 </option>
               </select>
               <!-- A registry is picked rather than typed, because an address typed here
@@ -1291,7 +1310,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                   :id="`${spec.key}-${index}-${field.key}-address`"
                   :value="asString(row[field.key])"
                   :disabled="fieldLocked(spec, row, index, field.key)"
-                  placeholder="harbor.example.com, or mirror.example.com"
+                  placeholder="harbor.example.com или mirror.example.com"
                   @input="setField(spec, row, field.key, $event)"
                 />
                 <!-- No list at all: the picker fell back to nothing, and the field
@@ -1302,7 +1321,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                   :id="`${spec.key}-${index}-${field.key}-address`"
                   :value="asString(row[field.key])"
                   :disabled="fieldLocked(spec, row, index, field.key)"
-                  placeholder="harbor.example.com, or mirror.example.com"
+                  placeholder="harbor.example.com или mirror.example.com"
                   @input="setField(spec, row, field.key, $event)"
                 />
               </template>
@@ -1316,7 +1335,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                 @input="setField(spec, row, field.key, $event)"
                 rows="6"
                 spellcheck="false"
-                :placeholder="inheritedNow(spec, row, field.key) ? 'inherited' : `Paste the file's contents here`"
+                :placeholder="inheritedNow(spec, row, field.key) ? 'унаследовано' : `Вставьте содержимое файла сюда`"
               />
               <input
                 v-else
@@ -1326,7 +1345,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                 @input="setField(spec, row, field.key, $event)"
                 :type="field.secret ? 'password' : 'text'"
                 :title="inheritedNow(spec, row, field.key)
-                  ? 'decided above, not here — type to decide it here'
+                  ? 'решено выше, а не здесь — введите, чтобы решить здесь'
                   : ''"
                 :placeholder="inheritedPlaceholder(spec, row, field)"
               />
@@ -1337,7 +1356,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                    shape when a switch is flicked makes the switch feel like it moved
                    something. -->
               <span class="muted small pending" :class="{ show: rowChanged(spec, row) }">
-                not saved yet
+                ещё не сохранено
               </span>
               <!-- Where a row this scope wrote is removed from, when the row's heading
                    — which is where it is removed from everywhere else — is the place's
@@ -1349,7 +1368,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                 :disabled="busy || !mayEdit"
                 @click="removeEntry(spec, row)"
               >
-                Remove this place
+                Удалить это место
               </button>
             </div>
           </div>
@@ -1364,7 +1383,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
             :disabled="busy"
             @click="addEntry(spec)"
           >
-            {{ spec.items?.add_label ?? `Add ${spec.label.toLowerCase()}` }}
+            {{ spec.items?.add_label ?? `Добавить ${spec.label.toLowerCase()}` }}
           </button>
         </div>
 
@@ -1374,7 +1393,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
         <div v-else class="setting-control">
           <select v-if="spec.type === 'enum'" v-model="values[spec.key]">
             <option v-for="option in spec.options" :key="option" :value="option">
-              {{ option }}
+              {{ enumLabel(option) }}
             </option>
           </select>
           <button
@@ -1384,7 +1403,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
             type="button"
             role="switch"
             :aria-checked="values[spec.key] === 'true'"
-            :title="values[spec.key] === 'true' ? 'On' : 'Off'"
+            :title="values[spec.key] === 'true' ? 'Вкл' : 'Выкл'"
             @click="values[spec.key] = values[spec.key] === 'true' ? 'false' : 'true'"
           >
             <span class="knob" />
@@ -1415,14 +1434,14 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
             <input
               v-if="plainRegistryTyping(spec)"
               v-model="values[spec.key] as string"
-              placeholder="harbor.example.com, or mirror.example.com"
+              placeholder="harbor.example.com или mirror.example.com"
             />
             <!-- The same fallback as inside a row: no list means no picker, and a
                  field that vanishes is one that cannot be filled in at all. -->
             <input
               v-else-if="registries.length === 0"
               v-model="values[spec.key] as string"
-              placeholder="harbor.example.com, or mirror.example.com"
+              placeholder="harbor.example.com или mirror.example.com"
             />
           </template>
           <input
@@ -1443,17 +1462,17 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
           "
           class="setting-hint"
         >
-          Set to <span class="mono">{{ String(spec.default) }}</span>
+          Установлено <span class="mono">{{ String(spec.default) }}</span>
           <template v-if="String(spec.default) !== String(module.settings?.[spec.key])">
-            instead of the default.
+            вместо значения по умолчанию.
           </template>
           <button class="link-button" type="button" :disabled="busy" @click="reset(spec)">
-            {{ scope === 'instance' ? 'Reset to the default' : 'Use the inherited value' }}
+            {{ scope === 'instance' ? 'Сбросить к значению по умолчанию' : 'Использовать унаследованное значение' }}
           </button>
         </p>
 
         <div v-if="spec.type !== 'list' && settingChanged(spec)" class="setting-entry-actions">
-          <span class="muted small">not saved yet</span>
+          <span class="muted small">ещё не сохранено</span>
         </div>
       </div>
 
@@ -1467,7 +1486,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
            whole list every time, and only looked as though it had not. -->
       <div v-if="mayEdit" class="settings-actions">
         <span class="muted small">
-          {{ nothingChanged ? 'nothing to save' : `${changedKeys().length} not saved yet` }}
+          {{ nothingChanged ? 'нечего сохранять' : `${changedKeys().length} ещё не сохранено` }}
         </span>
         <button
           class="btn btn-small"
@@ -1475,7 +1494,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
           :disabled="busy || nothingChanged"
           @click="discardAll"
         >
-          Discard
+          Сбросить
         </button>
         <button
           class="btn btn-small btn-primary"
@@ -1483,7 +1502,7 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
           :disabled="busy || nothingChanged"
           @click="saveAll"
         >
-          {{ busy ? 'Saving…' : 'Save' }}
+          {{ busy ? 'Сохранение…' : 'Сохранить' }}
         </button>
       </div>
     </div>

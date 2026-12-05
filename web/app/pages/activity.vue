@@ -13,7 +13,7 @@ async function load() {
     const response = await api.get<{ activity: ActivityEntry[] }>('/dashboard', { activity: 100 })
     entries.value = response.activity
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     loading.value = false
   }
@@ -31,20 +31,20 @@ onBeforeUnmount(() => clearInterval(timer))
   <div class="activity-page">
     <header class="repo-head activity-heading">
       <div class="title">
-        <h1 class="page-title">Activity</h1>
-        <p class="page-subtitle">Everything that happened across your projects.</p>
+        <h1 class="page-title">Активность</h1>
+        <p class="page-subtitle">Всё, что произошло в ваших проектах.</p>
       </div>
     </header>
 
     <div class="activity-feed">
-      <div v-if="loading && entries.length === 0" class="spinner">Loading activity…</div>
+      <div v-if="loading && entries.length === 0" class="spinner">Загрузка активности…</div>
       <div v-else-if="error" class="alert alert-error activity-error">{{ error }}</div>
-      <div v-else-if="entries.length === 0" class="feed-empty">Nothing has happened yet.</div>
+      <div v-else-if="entries.length === 0" class="feed-empty">Пока ничего не произошло.</div>
       <div v-else class="feed">
         <div v-for="entry in entries" :key="entry.id" class="activity-feed-row">
           <UserAvatar :name="entry.actor_name" :size="28" />
           <div class="feed-text">
-            <div class="activity-summary">{{ entry.actor_name }} {{ entry.summary }} in <NuxtLink :to="`/p/${entry.project_path}`">{{ entry.project_path }}</NuxtLink></div>
+            <div class="activity-summary">{{ entry.actor_name }} {{ entry.summary }} в <NuxtLink :to="`/p/${entry.project_path}`">{{ entry.project_path }}</NuxtLink></div>
             <div class="feed-meta">
               <NuxtLink :to="`/p/${entry.project_path}`">{{ entry.project_name }}</NuxtLink>
               <span v-if="entry.detail"> · {{ entry.detail }}</span>

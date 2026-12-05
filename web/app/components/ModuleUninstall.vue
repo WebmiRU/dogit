@@ -63,7 +63,7 @@ async function loadExisting() {
       follow(answer.job.id)
     }
   } catch (caught) {
-    logError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    logError.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   }
 }
 
@@ -77,12 +77,12 @@ async function start() {
     job.value = answer.job
     lines.value = []
     follow(answer.job.id)
-    notify('Removal started. The log below keeps updating; you may leave this page.', {
+    notify('Удаление началось. Журнал ниже продолжает обновляться; вы можете покинуть эту страницу.', {
       type: 'info',
       timer: 8,
     })
   } catch (caught) {
-    logError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    logError.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     starting.value = false
   }
@@ -121,18 +121,18 @@ function follow(jobId: string) {
     job.value = payload.job
 
     if (payload.job.status === 'done') {
-      notify(`${props.module.kind} removed.${summaryLine(payload.job)}`, { type: 'success', timer: 0 })
+      notify(`${props.module.kind} удалён.${summaryLine(payload.job)}`, { type: 'success', timer: 0 })
       closeStream()
     }
     if (payload.job.status === 'failed') {
-      notify(`Removing ${props.module.kind} failed: ${payload.job.error ?? 'see the log'}`, {
+      notify(`Не удалось удалить ${props.module.kind}: ${payload.job.error ?? 'см. журнал'}`, {
         type: 'error',
         timer: 0,
       })
       closeStream()
     }
     if (payload.job.status === 'stalled') {
-      notify(`${props.module.kind} stopped talking. The log shows how far it got.`, {
+      notify(`${props.module.kind} перестал отвечать. Журнал показывает, как далеко он успел зайти.`, {
         type: 'warning',
         timer: 0,
       })
@@ -156,11 +156,11 @@ function summaryLine(current: UninstallJob): string {
   const summary = current.summary ?? {}
   const parts: string[] = []
 
-  if (summary.removed_repositories !== undefined) parts.push(`${summary.removed_repositories} repositories`)
-  if (summary.removed_images !== undefined) parts.push(`${summary.removed_images} images`)
-  if (summary.removed_tags !== undefined) parts.push(`${summary.removed_tags} tags`)
-  if (summary.freed_bytes !== undefined) parts.push(`${formatBytes(Number(summary.freed_bytes))} freed`)
-  if (summary.dropped_database) parts.push(`database ${summary.dropped_database} dropped`)
+  if (summary.removed_repositories !== undefined) parts.push(`${summary.removed_repositories} репозиториев`)
+  if (summary.removed_images !== undefined) parts.push(`${summary.removed_images} образов`)
+  if (summary.removed_tags !== undefined) parts.push(`${summary.removed_tags} тегов`)
+  if (summary.freed_bytes !== undefined) parts.push(`${formatBytes(Number(summary.freed_bytes))} освобождено`)
+  if (summary.dropped_database) parts.push(`база данных ${summary.dropped_database} удалена`)
 
   return parts.length ? ` ${parts.join(', ')}.` : ''
 }
@@ -184,8 +184,9 @@ const statusClass: Record<string, string> = {
       <div class="card-body">
         <template v-if="hasOptions">
           <p class="muted" style="margin-top: 0">
-            This module says removing it involves the following. It declares them, so
-            the wording is its own and describes what it will actually delete.
+            Этот модуль сообщает, что его удаление затрагивает следующее. Он
+            сам объявил эти пункты, поэтому формулировки — его собственные и
+            описывают, что именно будет удалено.
           </p>
 
           <label v-for="option in options" :key="option.key" class="option">
@@ -198,8 +199,8 @@ const statusClass: Record<string, string> = {
             <span>
               <span class="option-label">
                 {{ option.label }}
-                <span v-if="option.dangerous" class="badge badge-danger">Cannot be undone</span>
-                <span v-if="option.required" class="badge">Required</span>
+                <span v-if="option.dangerous" class="badge badge-danger">Нельзя отменить</span>
+                <span v-if="option.required" class="badge">Требуется</span>
               </span>
               <span v-if="option.description" class="muted small">{{ option.description }}</span>
             </span>
@@ -210,16 +211,16 @@ const statusClass: Record<string, string> = {
               <input type="checkbox" v-model="confirmed" />
               <span>
                 <span class="option-label">
-                  I understand {{ dangerous.map((option) => option.label.toLowerCase()).join(', ') }}
-                  cannot be undone.
+                  Я понимаю, что {{ dangerous.map((option) => option.label.toLowerCase()).join(', ') }}
+                  нельзя отменить.
                 </span>
               </span>
             </label>
           </div>
 
           <div v-if="missing.length" class="alert alert-error">
-            This module cannot be removed without
-            {{ missing.map((option) => `“${option.label}”`).join(', ') }}.
+            Этот модуль нельзя удалить без
+            {{ missing.map((option) => `«${option.label}»`).join(', ') }}.
           </div>
 
           <button
@@ -228,24 +229,26 @@ const statusClass: Record<string, string> = {
             :disabled="starting || missing.length > 0 || (dangerous.length > 0 && !confirmed)"
             @click="start"
           >
-            {{ starting ? 'Starting…' : 'Remove module' }}
+            {{ starting ? 'Запуск…' : 'Удалить модуль' }}
           </button>
         </template>
 
         <!-- Nothing to ask: the module holds nothing that needs asking about. -->
         <template v-else>
           <p class="muted" style="margin-top: 0">
-            This module declared nothing to ask about, so removing it simply forgets it.
+            Этот модуль не объявил ничего, о чём стоило бы спросить, поэтому
+            удаление просто забывает о нём.
           </p>
-          <button class="btn btn-danger" type="button" @click="start">Remove module</button>
+          <button class="btn btn-danger" type="button" @click="start">Удалить модуль</button>
         </template>
 
         <!-- Said in both cases, because it is true in both: there is no way back
              from a removal that has started, and an administrator deserves to know
              that before pressing the button rather than after. -->
         <p class="muted small">
-          Removal cannot be stopped once started. The module is asked to do the work
-          and everything it says is kept, so you may close this page and come back.
+          Удаление нельзя остановить после запуска. Модулю предлагается выполнить
+          работу, и всё, что он сообщит, сохраняется, поэтому вы можете закрыть
+          эту страницу и вернуться позже.
         </p>
       </div>
     </div>
@@ -257,22 +260,22 @@ const statusClass: Record<string, string> = {
           {{ uninstallStatusText[job.status] }}
         </span>
         <span v-if="job.status === 'running'" class="muted small">
-          {{ followed ? 'following' : 'reconnecting…' }}
+          {{ followed ? 'отслеживается' : 'переподключение…' }}
         </span>
         <div class="uninstall-spacer" />
-        <span class="muted small">started {{ timeAgo(job.started_at ?? job.created_at) }}</span>
+        <span class="muted small">начато {{ timeAgo(job.started_at ?? job.created_at) }}</span>
       </div>
 
       <div class="card-body">
         <div v-if="job.status === 'interrupted'" class="alert alert-warning">
-          {{ job.error || 'The core restarted while this removal was running.' }}
-          The module may well have finished; nobody heard. Run it again — a module has
-          to survive being asked twice.
+          {{ job.error || 'Ядро перезапустилось во время выполнения этого удаления.' }}
+          Модуль вполне мог завершить работу; никто этого не услышал. Запустите
+          снова — модуль должен пережить повторный запрос.
         </div>
         <div v-else-if="job.status === 'stalled'" class="alert alert-warning">
-          The module stopped talking. The last thing it managed to write is in the log.
-          If it was merely slow, it will carry on by itself; the status returns to
-          running the moment it says anything.
+          Модуль перестал отвечать. Последнее, что он успел записать, находится
+          в журнале. Если он был просто медленным, он продолжит сам; статус
+          вернётся к выполнению, как только он что-нибудь сообщит.
         </div>
         <div v-else-if="job.status === 'failed'" class="alert alert-error">
           {{ job.error }}
@@ -282,10 +285,10 @@ const statusClass: Record<string, string> = {
           <div class="progress-fill" :style="{ width: `${percent}%` }" />
         </div>
         <p v-if="percent !== null" class="muted small">
-          {{ job.progress_done }} of {{ job.progress_total }}
+          {{ job.progress_done }} из {{ job.progress_total }}
         </p>
 
-        <pre class="uninstall-log">{{ lines.map((line) => line.message).join('\n') || 'waiting for the module…' }}</pre>
+        <pre class="uninstall-log">{{ lines.map((line) => line.message).join('\n') || 'ожидание модуля…' }}</pre>
       </div>
     </div>
   </div>

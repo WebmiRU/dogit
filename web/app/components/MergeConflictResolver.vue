@@ -51,7 +51,7 @@ async function load() {
     // joining, so a person who wanted the other side has to say so deliberately.
     for (const file of files.value) choices.value[file.path] = 'ours'
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -81,7 +81,7 @@ async function resolveAndMerge() {
     })
     emit('resolved')
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     resolving.value = false
   }
@@ -97,22 +97,22 @@ function versions(file: ConflictFile) {
   return [
     {
       key: 'ours' as Choice,
-      title: `The target branch, ${props.mr.target_branch}`,
-      note: 'What the branch being merged into contains today. Picking this keeps the target as it is for this file.',
+      title: `Целевая ветвь, ${props.mr.target_branch}`,
+      note: 'Содержимое ветви, в которую выполняется слияние, на сегодняшний день. При выборе этого варианта целевая ветвь для данного файла остаётся без изменений.',
       text: file.ours_text,
       exists: !!file.ours,
     },
     {
       key: 'theirs' as Choice,
-      title: `The source branch, ${props.mr.source_branch}`,
-      note: 'What the branch asking to be merged brings. Picking this brings this file’s changes across.',
+      title: `Ветвь-источник, ${props.mr.source_branch}`,
+      note: 'Содержимое ветви, которая запрашивает слияние. При выборе этого варианта изменения этого файла переносятся.',
       text: file.theirs_text,
       exists: !!file.theirs,
     },
     {
       key: 'base' as Choice,
-      title: 'Before either side changed it',
-      note: 'The file as it was where the two branches parted. Picking this discards both changes to this file — usually it means this file has no reason to be in the merge at all.',
+      title: 'До изменений с любой стороны',
+      note: 'Файл в том виде, в каком он был там, где ветви разошлись. При выборе этого варианта оба изменения файла отбрасываются — обычно это значит, что этому файлу вообще не место в слиянии.',
       text: file.base_text,
       exists: !!file.base,
     },
@@ -122,19 +122,19 @@ function versions(file: ConflictFile) {
 
 <template>
   <div class="card">
-    <div class="card-header"><strong>Resolve conflicts</strong></div>
+    <div class="card-header"><strong>Разрешить конфликты</strong></div>
 
     <div class="card-body">
-      <div v-if="loading" class="muted">Reading the conflicted files…</div>
+      <div v-if="loading" class="muted">Чтение конфликтующих файлов…</div>
       <div v-else-if="error" class="alert alert-error">{{ error }}</div>
-      <div v-else-if="files.length === 0" class="muted">Nothing to resolve.</div>
+      <div v-else-if="files.length === 0" class="muted">Разрешать нечего.</div>
 
       <template v-else>
         <p class="muted resolver-note">
-          git left {{ files.length }} {{ files.length === 1 ? 'file' : 'files' }} with
-          changes on both sides and would not choose. Pick what each file should
-          contain in the result, or write it yourself. Nothing is committed until
-          you merge.
+          git оставил {{ files.length }} {{ files.length === 1 ? 'файл' : 'файла' }} с
+          изменениями с обеих сторон и не сделал выбор. Выберите, что каждый файл должен
+          содержать в результате, или напишите его сами. Ничего не коммитится, пока вы не
+          сольёте.
         </p>
 
         <div v-for="file in files" :key="file.path" class="conflict">
@@ -148,16 +148,16 @@ function versions(file: ConflictFile) {
             <span class="badge">{{ file.status }}</span>
             <div class="spacer" />
             <span class="choice-label">
-              In the result:
+              В результате:
               <strong>
                 {{
                   choices[file.path] === 'manual'
-                    ? 'written by hand'
+                    ? 'написано вручную'
                     : choices[file.path] === 'ours'
-                      ? `the ${mr.target_branch} version`
+                      ? `версия ${mr.target_branch}`
                       : choices[file.path] === 'theirs'
-                        ? `the ${mr.source_branch} version`
-                        : 'the original version'
+                        ? `версия ${mr.source_branch}`
+                        : 'исходная версия'
                 }}
               </strong>
             </span>
@@ -174,11 +174,11 @@ function versions(file: ConflictFile) {
           >
             <header>
               <span class="title">{{ version.title }}</span>
-              <span v-if="choices[file.path] === version.key" class="marker">✓ in the result</span>
+              <span v-if="choices[file.path] === version.key" class="marker">✓ в результате</span>
             </header>
             <p class="conflict-note">{{ version.note }}</p>
             <pre v-if="version.exists">{{ version.text }}</pre>
-            <p v-else class="absent">This side does not have the file at all.</p>
+            <p v-else class="absent">На этой стороне этого файла вообще нет.</p>
           </button>
 
           <div class="field">
@@ -188,20 +188,20 @@ function versions(file: ConflictFile) {
                 :checked="choices[file.path] === 'manual'"
                 @change="pick(file, ($event.target as HTMLInputElement).checked ? 'manual' : 'ours')"
               />
-              Write the result myself
+              Написать результат самостоятельно
             </label>
             <textarea
               v-if="choices[file.path] === 'manual'"
               v-model="manual[file.path]"
               rows="10"
               spellcheck="false"
-              :placeholder="`The content ${file.path} should have after the merge`"
+              :placeholder="`Содержимое, которое должно быть у ${file.path} после слияния`"
             />
           </div>
         </div>
 
         <button class="btn btn-primary" type="button" :disabled="resolving" @click="resolveAndMerge">
-          {{ resolving ? 'Merging…' : 'Merge with these resolutions' }}
+          {{ resolving ? 'Слияние…' : 'Слить с этими разрешениями' }}
         </button>
       </template>
     </div>

@@ -14,7 +14,7 @@ async function load() {
   try {
     dashboard.value = await api.get<DashboardResponse>('/dashboard')
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     loading.value = false
   }
@@ -34,25 +34,25 @@ const stats = computed(() => dashboard.value?.stats)
 const tiles = computed(() => {
   if (!stats.value) return []
   return [
-    { label: 'Projects', value: stats.value.projects, icon: 'repo' },
-    { label: 'Owned', value: stats.value.owned_projects, icon: 'owner' },
-    { label: 'Maintainer', value: stats.value.maintainer_projects, icon: 'maint' },
-    { label: 'Groups', value: stats.value.groups, icon: 'group' },
-    { label: 'SSH keys', value: stats.value.ssh_keys, icon: 'key' },
+    { label: 'Проекты', value: stats.value.projects, icon: 'repo' },
+    { label: 'Владелец', value: stats.value.owned_projects, icon: 'owner' },
+    { label: 'Сопровождающий', value: stats.value.maintainer_projects, icon: 'maint' },
+    { label: 'Группы', value: stats.value.groups, icon: 'group' },
+    { label: 'SSH-ключи', value: stats.value.ssh_keys, icon: 'key' },
   ]
 })
 
 const greeting = computed(() => {
   const hour = new Date().getHours()
-  if (hour < 5) return 'Good evening'
-  if (hour < 12) return 'Good morning'
-  if (hour < 18) return 'Good afternoon'
-  return 'Good evening'
+  if (hour < 5) return 'Добрый вечер'
+  if (hour < 12) return 'Доброе утро'
+  if (hour < 18) return 'Добрый день'
+  return 'Добрый вечер'
 })
 
 /** Feed entries are rendered as "<actor> <summary> in <project>". */
 function feedText(entry: { actor_name: string; summary: string; project_path: string }): string {
-  return `${entry.actor_name} ${entry.summary} in ${entry.project_path}`
+  return `${entry.actor_name} ${entry.summary} в ${entry.project_path}`
 }
 
 /**
@@ -71,7 +71,7 @@ function projectLabel(entry: { project_name: string; project_path: string }): st
 
 <template>
   <div>
-    <div v-if="loading" class="spinner">Loading your dashboard…</div>
+    <div v-if="loading" class="spinner">Загрузка панели управления…</div>
     <div v-else-if="error" class="alert alert-error">{{ error }}</div>
 
     <template v-else>
@@ -86,9 +86,9 @@ function projectLabel(entry: { project_name: string; project_path: string }): st
             <div class="project-path dashboard-mark-label">
               {{ greeting }}, {{ user?.username }}
             </div>
-            <h1 class="page-title project-page-title">Dashboard</h1>
+            <h1 class="page-title project-page-title">Панель управления</h1>
             <p class="page-subtitle">
-              What has been happening across your projects.
+              Что происходило в ваших проектах.
             </p>
           </div>
         </div>
@@ -101,7 +101,7 @@ function projectLabel(entry: { project_name: string; project_path: string }): st
             <rect x="8.8" y="8.4" width="5.4" height="5.4" rx="1" />
             <path d="M7.2 4.9h3.4v3.5M4.5 7.6v3.5h3.5" />
           </svg>
-          <span>At a glance</span>
+          <span>С первого взгляда</span>
         </h2>
 
         <div class="dashboard-stats">
@@ -144,7 +144,7 @@ function projectLabel(entry: { project_name: string; project_path: string }): st
             <circle cx="8" cy="8" r="5.6" />
             <path d="M8 4.4v3.8l2.6 1.5M2.4 4.4v-2M2.4 4.4h2" />
           </svg>
-          <span>Recent</span>
+          <span>Недавнее</span>
         </h2>
 
         <div class="dashboard-columns">
@@ -154,7 +154,7 @@ function projectLabel(entry: { project_name: string; project_path: string }): st
                 <svg viewBox="0 0 16 16" aria-hidden="true">
                   <path d="M12 6.6a4 4 0 0 0-8 0c0 4.4-1.5 4.4-1.5 5.4h11c0-1-1.5-1-1.5-5.4ZM6.4 14h3.2" />
                 </svg>
-                Activity
+                Активность
               </span>
             </div>
             <div v-if="dashboard?.activity.length">
@@ -173,7 +173,7 @@ function projectLabel(entry: { project_name: string; project_path: string }): st
               </div>
             </div>
             <div v-else class="dashboard-empty">
-              Nothing yet. Push something to a project and it will show up here.
+              Пока ничего. Отправьте что-нибудь в проект, и это появится здесь.
             </div>
           </section>
 
@@ -187,9 +187,9 @@ function projectLabel(entry: { project_name: string; project_path: string }): st
                     <circle cx="12" cy="8" r="1.5" />
                     <path d="M4 4.7v6.6M4 8c0-2.1 1.8-3 4-3h2.5" />
                   </svg>
-                  Latest commits
+                  Последние коммиты
                 </span>
-                <NuxtLink to="/activity" class="muted dashboard-card-link">all activity</NuxtLink>
+                <NuxtLink to="/activity" class="muted dashboard-card-link">вся активность</NuxtLink>
               </div>
               <div v-if="dashboard?.commits.length">
                 <div v-for="entry in dashboard.commits" :key="entry.sha" class="dashboard-row">
@@ -208,7 +208,7 @@ function projectLabel(entry: { project_name: string; project_path: string }): st
                   </div>
                 </div>
               </div>
-              <div v-else class="dashboard-empty">No commits recorded yet.</div>
+              <div v-else class="dashboard-empty">Коммитов ещё нет.</div>
             </section>
 
             <section class="card">
@@ -218,9 +218,9 @@ function projectLabel(entry: { project_name: string; project_path: string }): st
                     <path d="m8 1.8 5.5 2.8v6.8L8 14.2l-5.5-2.8V4.6z" />
                     <path d="M2.5 4.6 8 7.5l5.5-2.9M8 7.5v6.7" />
                   </svg>
-                  Your projects
+                  Ваши проекты
                 </span>
-                <NuxtLink to="/projects" class="muted dashboard-card-link">view all</NuxtLink>
+                <NuxtLink to="/projects" class="muted dashboard-card-link">показать все</NuxtLink>
               </div>
               <div v-if="dashboard?.projects.length">
                 <div
@@ -238,7 +238,7 @@ function projectLabel(entry: { project_name: string; project_path: string }): st
                   </span>
                 </div>
               </div>
-              <div v-else class="dashboard-empty">No projects yet.</div>
+              <div v-else class="dashboard-empty">Проектов ещё нет.</div>
             </section>
           </div>
         </div>

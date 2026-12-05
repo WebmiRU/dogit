@@ -69,7 +69,7 @@ async function createProject() {
     })
     await navigateTo(`/p/${response.project.path}`)
   } catch (caught) {
-    createError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    createError.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     creating.value = false
   }
@@ -80,74 +80,74 @@ async function createProject() {
   <div class="project-index">
     <div class="repo-head project-index-head">
       <div class="title">
-        <h1 class="page-title">Projects</h1>
+        <h1 class="page-title">Проекты</h1>
         
       </div>
       <button class="btn btn-primary project-create-button" type="button" @click="showForm = !showForm">
         <span class="project-create-icon" aria-hidden="true">{{ showForm ? '−' : '+' }}</span>
-        {{ showForm ? 'Cancel' : 'New project' }}
+        {{ showForm ? 'Отмена' : 'Новый проект' }}
       </button>
     </div>
 
     <div v-if="showForm" class="card" style="margin-bottom: 20px">
-      <div class="card-header"><strong>New project</strong></div>
+      <div class="card-header"><strong>Новый проект</strong></div>
       <div class="card-body">
         <div v-if="createError" class="alert alert-error">{{ createError }}</div>
 
         <form @submit.prevent="createProject">
           <div class="field">
-            <label for="group">Namespace</label>
+            <label for="group">Пространство имён</label>
             <select id="group" v-model="form.group_path">
-              <option value="">— no group —</option>
+              <option value="">— без группы —</option>
               <option v-for="group in groups" :key="group.id" :value="group.full_path">
                 {{ group.full_path }}
               </option>
             </select>
           </div>
           <div class="field">
-            <label for="path">Path</label>
+            <label for="path">Путь</label>
             <input
               id="path"
               v-model="form.path"
-              :placeholder="form.group_path ? 'my-project' : 'my-project or team/my-project'"
+              :placeholder="form.group_path ? 'my-project' : 'my-project или team/my-project'"
               required
             />
           </div>
           <div class="field">
-            <label for="name">Name</label>
-            <input id="name" v-model="form.name" placeholder="My project" />
+            <label for="name">Имя</label>
+            <input id="name" v-model="form.name" placeholder="Мой проект" />
           </div>
           <div class="field">
-            <label for="description">Description</label>
+            <label for="description">Описание</label>
             <input id="description" v-model="form.description" />
           </div>
           <div class="field">
-            <label for="visibility">Visibility</label>
+            <label for="visibility">Видимость</label>
             <select id="visibility" v-model="form.visibility">
-              <option value="private">Private</option>
-              <option value="internal">Internal</option>
-              <option value="public">Public</option>
+              <option value="private">Приватный</option>
+              <option value="internal">Внутренний</option>
+              <option value="public">Публичный</option>
             </select>
           </div>
           <div class="field">
             <label class="checkbox">
               <input v-model="form.initialize_with_readme" type="checkbox" />
-              Initialise with a README
+              Инициализировать с README
             </label>
           </div>
           <button class="btn btn-primary" type="submit" :disabled="creating">
-            {{ creating ? 'Creating…' : 'Create project' }}
+            {{ creating ? 'Создание…' : 'Создать проект' }}
           </button>
         </form>
       </div>
     </div>
 
-    <nav class="project-index-tabs" aria-label="Project views">
-      <NuxtLink to="/projects" :class="{ active: !$route.query.scope }">All <span v-if="scopeCounts.all !== undefined" class="project-tab-count">{{ scopeCounts.all }}</span></NuxtLink>
-      <NuxtLink to="/projects?scope=contributed" :class="{ active: $route.query.scope === 'contributed' }">Contributed <span v-if="scopeCounts.contributed !== undefined" class="project-tab-count">{{ scopeCounts.contributed }}</span></NuxtLink>
-      <NuxtLink to="/projects?scope=personal" :class="{ active: $route.query.scope === 'personal' }">Personal <span v-if="scopeCounts.personal !== undefined" class="project-tab-count">{{ scopeCounts.personal }}</span></NuxtLink>
-      <NuxtLink to="/projects?scope=member" :class="{ active: $route.query.scope === 'member' }">Member <span v-if="scopeCounts.member !== undefined" class="project-tab-count">{{ scopeCounts.member }}</span></NuxtLink>
-      <NuxtLink to="/projects?scope=inactive" :class="{ active: $route.query.scope === 'inactive' }">Inactive <span v-if="scopeCounts.inactive !== undefined" class="project-tab-count">{{ scopeCounts.inactive }}</span></NuxtLink>
+    <nav class="project-index-tabs" aria-label="Режимы просмотра проектов">
+      <NuxtLink to="/projects" :class="{ active: !$route.query.scope }">Все <span v-if="scopeCounts.all !== undefined" class="project-tab-count">{{ scopeCounts.all }}</span></NuxtLink>
+      <NuxtLink to="/projects?scope=contributed" :class="{ active: $route.query.scope === 'contributed' }">Участвую <span v-if="scopeCounts.contributed !== undefined" class="project-tab-count">{{ scopeCounts.contributed }}</span></NuxtLink>
+      <NuxtLink to="/projects?scope=personal" :class="{ active: $route.query.scope === 'personal' }">Личные <span v-if="scopeCounts.personal !== undefined" class="project-tab-count">{{ scopeCounts.personal }}</span></NuxtLink>
+      <NuxtLink to="/projects?scope=member" :class="{ active: $route.query.scope === 'member' }">Участник <span v-if="scopeCounts.member !== undefined" class="project-tab-count">{{ scopeCounts.member }}</span></NuxtLink>
+      <NuxtLink to="/projects?scope=inactive" :class="{ active: $route.query.scope === 'inactive' }">Неактивные <span v-if="scopeCounts.inactive !== undefined" class="project-tab-count">{{ scopeCounts.inactive }}</span></NuxtLink>
     </nav>
 
     <PlacesTable kind="project" />

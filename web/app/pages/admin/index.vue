@@ -14,7 +14,7 @@ async function load() {
   try {
     overview.value = await api.get<AdminOverview>('/admin/overview')
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -36,16 +36,16 @@ const features = computed(() => Object.entries(overview.value?.features ?? {}) a
 
 <template>
   <div>
-    <h1 class="page-title">Admin area</h1>
+    <h1 class="page-title">Раздел администратора</h1>
     <p class="page-subtitle">
-      Instance-wide counters. Sections that have no backend yet are listed as
-      unavailable instead of offering buttons that would fail.
+      Счётчики по всему экземпляру. Разделы, у которых ещё нет бэкенда,
+      показаны как недоступные, а не предлагают кнопки, которые не сработают.
     </p>
 
-    <div v-if="loading" class="spinner">Loading…</div>
+    <div v-if="loading" class="spinner">Загрузка…</div>
     <div v-else-if="error" class="alert alert-error">{{ error }}</div>
     <div v-else-if="!user?.is_admin" class="alert alert-info">
-      This area requires administrator rights.
+      Этот раздел требует прав администратора.
     </div>
 
     <template v-else>
@@ -58,9 +58,9 @@ const features = computed(() => Object.entries(overview.value?.features ?? {}) a
 
       <section class="card">
         <div class="card-header">
-          <strong>Feature status</strong>
+          <strong>Статус функций</strong>
           <NuxtLink to="/admin/modules" class="muted" style="margin-left: auto; font-size: 12px">
-            manage modules
+            управление модулями
           </NuxtLink>
         </div>
         <ul class="tree-list">
@@ -68,7 +68,7 @@ const features = computed(() => Object.entries(overview.value?.features ?? {}) a
             <span class="icon">{{ available ? '✓' : '·' }}</span>
             <span class="name">{{ name }}</span>
             <span class="badge" :class="available ? 'badge-green' : ''">
-              {{ available ? 'available' : 'not implemented' }}
+              {{ available ? 'доступно' : 'не реализовано' }}
             </span>
           </li>
         </ul>

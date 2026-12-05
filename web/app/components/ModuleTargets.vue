@@ -103,24 +103,24 @@ const words = computed(() => {
   const kind = props.kind
   if (kind.startsWith('deploy:')) {
     return {
-      one: 'cluster', many: 'clusters', address: 'Where it goes',
-      add: 'Add a cluster', adding: 'Add a cluster', changing: 'Change this cluster',
-      named: 'the cluster', loading: 'Loading clusters…', nothing: 'cluster',
-      empty: 'No deploy modules are installed',
+      one: 'кластер', many: 'кластеры', address: 'Куда отправляется',
+      add: 'Добавить кластер', adding: 'Добавить кластер', changing: 'Изменить этот кластер',
+      named: 'кластер', loading: 'Загрузка кластеров…', nothing: 'кластер',
+      empty: 'Модули развёртывания не установлены',
       emptyBody:
-        'Deployments are carried out by modules, and there are none here yet. Install '
-        + 'one, and the places it can put a release will appear in this list.',
+        'Развёртывания выполняются модулями, а их здесь пока нет. Установите '
+        + 'модуль, и места, куда он может поместить релиз, появятся в этом списке.',
     }
   }
   return {
-    one: 'recipient', many: 'recipients', address: 'Writes to',
-    add: 'Add a recipient', adding: 'Add a recipient', changing: 'Change this recipient',
-    named: 'the recipient', loading: 'Loading recipients…', nothing: 'recipient',
-    empty: 'No notification modules are installed',
+    one: 'получатель', many: 'получатели', address: 'Куда пишет',
+    add: 'Добавить получателя', adding: 'Добавить получателя', changing: 'Изменить этого получателя',
+    named: 'получатель', loading: 'Загрузка получателей…', nothing: 'получатель',
+    empty: 'Модули уведомлений не установлены',
     emptyBody:
-      'Notifications are delivered by modules, and there are none here yet. Install '
-      + 'one — Telegram, email, a webhook — and the places it can write to will appear '
-      + 'in this list.',
+      'Уведомления доставляются модулями, а их здесь пока нет. Установите '
+      + 'модуль — Telegram, электронную почту, вебхук — и места, куда он может '
+      + 'писать, появятся в этом списке.',
   }
 })
 
@@ -222,15 +222,15 @@ const scopeQuery = computed(() => {
 
 /** What this level is called, in the words used in the "from" column. */
 const scopeWord = computed(() => {
-  if (props.scope === 'group') return 'the group'
-  if (props.scope === 'project') return 'the repository'
-  return 'the instance'
+  if (props.scope === 'group') return 'группой'
+  if (props.scope === 'project') return 'репозиторием'
+  return 'экземпляром'
 })
 
 function where(row: ModuleRow): string {
-  if (row.scope_type === props.scope) return row.overridden ? 'overridden here' : 'this ' + scopeWord.value.replace('the ', '')
-  const from = row.inherited_from === 'group' ? 'the group' : 'the instance'
-  return row.overridden ? 'overridden here, ' + from : 'from ' + from
+  if (row.scope_type === props.scope) return row.overridden ? 'переопределено здесь' : 'здесь'
+  const from = row.inherited_from === 'group' ? 'группы' : 'экземпляра'
+  return row.overridden ? 'переопределено здесь, из ' + from : 'из ' + from
 }
 
 /**
@@ -261,7 +261,7 @@ async function load() {
   } catch (caught) {
     // Said in the corner rather than in the page: the list is either there or it is
     // not, and a strip of error above an empty table explains nothing.
-    failed(caught, `the ${words.value.many} could not be read`)
+    failed(caught, `не удалось прочитать ${words.value.many}`)
   } finally {
     loading.value = false
   }
@@ -276,9 +276,9 @@ async function load() {
 function staleNotice(dropped: number): string {
   if (dropped <= 0) return ''
   if (dropped === 1) {
-    return 'One setting of this project\u2019s no longer applied after a move and was removed.'
+    return 'Одна настройка этого проекта больше не применялась после перемещения и была удалена.'
   }
-  return `${dropped} settings of this project\u2019s no longer applied after a move and were removed.`
+  return `${dropped} настроек этого проекта больше не применялись после перемещения и были удалены.`
 }
 
 /** How to call a recipient in a sentence. */
@@ -309,7 +309,7 @@ function changedHere(row: ModuleRow): string[] {
   // exactly wrong when the row beneath it carries this level's decisions.
   for (const flag of flagsOf(row)) {
     if (row.flags_here?.[flag.key] === undefined) continue
-    said.push(`${flag.label}: ${row.flags_here[flag.key] ? 'on' : 'off'}`)
+    said.push(`${flag.label}: ${row.flags_here[flag.key] ? 'вкл' : 'выкл'}`)
   }
   return said
 }
@@ -336,7 +336,7 @@ function describe(row: ModuleRow): string {
  * thing that was just saved used to be.
  */
 function failed(caught: unknown, what: string) {
-  notify(`${what}: ${caught instanceof ApiError ? caught.message : 'the request failed'}`, {
+  notify(`${what}: ${caught instanceof ApiError ? caught.message : 'запрос не выполнен'}`, {
     type: 'error',
   })
 }
@@ -451,9 +451,9 @@ async function save() {
     const named = editing.value?.label || module?.name || words.value.named
     closeForm()
     await load()
-    if (added) notify(`Added ${named}`)
+    if (added) notify(`Добавлен ${named}`)
   } catch (caught) {
-    formError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    formError.value = caught instanceof ApiError ? caught.message : 'запрос не выполнен'
   } finally {
     formBusy.value = false
   }
@@ -481,7 +481,7 @@ async function toggle(row: ModuleRow) {
   } catch (caught) {
     row.enabled = !wanted
     row.enabled_here = false
-    failed(caught, `could not switch ${describe(row)}`)
+    failed(caught, `не удалось переключить ${describe(row)}`)
   }
 }
 
@@ -492,9 +492,9 @@ async function remove(row: ModuleRow) {
     await api.del(`/module-targets/${row.id}?${scopeQuery.value}`)
     rows.value = rows.value.filter((one) => one.id !== row.id)
     emit('rows', rows.value)
-    notify(`Removed ${describe(row)}`)
+    notify(`Удалён ${describe(row)}`)
   } catch (caught) {
-    failed(caught, `could not remove ${describe(row)}`)
+    failed(caught, `не удалось удалить ${describe(row)}`)
   } finally {
     busy.value = ''
   }
@@ -525,11 +525,11 @@ async function probe(row: ModuleRow) {
     const answer = await api.post<{ ok?: boolean; reason?: string }>(
       `/projects/${props.projectId}/deploy-clusters/test`, { cluster: addressOf(row) })
     notify(answer.ok
-      ? `${addressOf(row)} answered`
-      : (answer.reason ?? `${addressOf(row)} did not answer`),
+      ? `${addressOf(row)} ответил`
+      : (answer.reason ?? `${addressOf(row)} не ответил`),
       { type: answer.ok ? 'success' : 'error' })
   } catch (caught) {
-    failed(caught, `could not reach ${describe(row)}`)
+    failed(caught, `не удалось связаться с ${describe(row)}`)
   } finally {
     busy.value = ''
   }
@@ -572,12 +572,12 @@ async function toggleFlag(row: ModuleRow, flag: ModuleRowFlag) {
       module_id: row.module_id,
       flags: { [flag.key]: wanted },
     })
-    notify(`${flag.label} for ${addressOf(row)} is now ${wanted ? 'on' : 'off'}`, {
+    notify(`${flag.label} для ${addressOf(row)}: ${wanted ? 'вкл' : 'выкл'}`, {
       type: 'success',
     })
   } catch (caught) {
     row.flags = { ...(row.flags ?? {}), [flag.key]: !wanted }
-    failed(caught, `could not switch ${flag.label.toLowerCase()} for ${describe(row)}`)
+    failed(caught, `не удалось переключить ${flag.label.toLowerCase()} для ${describe(row)}`)
   }
 }
 
@@ -587,9 +587,9 @@ async function test(row: ModuleRow) {
     await api.post(`/module-targets/${row.id}/test?${scopeQuery.value}`, {})
     // A message that arrives is its own answer. One that does not needs saying, and
     // it says where the reason will be.
-    notify(`Test message queued for ${describe(row)}. If nothing arrives, the module's log says why.`)
+    notify(`Тестовое сообщение поставлено в очередь для ${describe(row)}. Если ничего не придёт, в логе модуля сказано почему.`)
   } catch (caught) {
-    failed(caught, 'the test could not be sent')
+    failed(caught, 'тестовое сообщение не удалось отправить')
   } finally {
     busy.value = ''
   }
@@ -613,11 +613,11 @@ onBeforeUnmount(() => {
   <div>
     <div v-if="stale" class="alert alert-warning">
       {{ stale }}
-      <button class="btn btn-small" type="button" @click="stale = ''">Close</button>
+      <button class="btn btn-small" type="button" @click="stale = ''">Закрыть</button>
     </div>
 
     <div v-if="!canManage" class="alert alert-info">
-      Changing this needs rights to manage {{ scopeWord.replace('the ', '') }}.
+      Для изменения требуются права на управление {{ scopeWord.replace('the ', '') }}.
     </div>
 
     <div v-else-if="loading" class="spinner">{{ words.loading }}</div>
@@ -626,7 +626,7 @@ onBeforeUnmount(() => {
     <div v-else-if="available.length === 0" class="card empty">
       <h3>{{ words.empty }}</h3>
       <p class="muted">{{ words.emptyBody }}</p>
-      <NuxtLink class="btn" to="/admin/modules">Modules</NuxtLink>
+      <NuxtLink class="btn" to="/admin/modules">Модули</NuxtLink>
     </div>
 
     <!-- One block per row, when a row has something of its own under it.
@@ -641,7 +641,7 @@ onBeforeUnmount(() => {
             class="caret"
             type="button"
             :aria-expanded="isOpen(row)"
-            :title="isOpen(row) ? 'Hide this place' : 'Show this place'"
+            :title="isOpen(row) ? 'Скрыть это место' : 'Показать это место'"
             @click="toggleRow(row)"
           >
             {{ isOpen(row) ? '▾' : '▸' }}
@@ -652,7 +652,7 @@ onBeforeUnmount(() => {
           <!-- What this level decided about this place, so that "inherited" and "the
                same as everybody" are not the same thing on screen. -->
           <span v-if="changedHere(row).length" class="changed-here">
-            <span class="muted small">changed here:</span>
+            <span class="muted small">изменено здесь:</span>
             <span class="mono small">{{ changedHere(row).join(', ') }}</span>
           </span>
           <!-- Two switches, each with its name beside it.
@@ -663,8 +663,8 @@ onBeforeUnmount(() => {
                whatever else the module declared, named in the module's own words. -->
           <span class="switches">
             <label class="targets-switch-pair" :title="row.enabled
-              ? `This project may use ${addressOf(row)}`
-              : `This project may not use ${addressOf(row)}`">
+              ? `Этот проект может использовать ${addressOf(row)}`
+              : `Этот проект не может использовать ${addressOf(row)}`">
               <button
                 class="switch"
                 :class="{ on: row.enabled }"
@@ -675,7 +675,7 @@ onBeforeUnmount(() => {
               >
                 <span class="knob" />
               </button>
-              <span class="switch-label">in use</span>
+              <span class="switch-label">используется</span>
             </label>
             <label
               v-for="flag of flagsOf(row)"
@@ -700,10 +700,10 @@ onBeforeUnmount(() => {
             class="btn btn-small"
             type="button"
             :disabled="busy === row.id"
-            :title="`Ask whether ${addressOf(row)} answers`"
+            :title="`Узнать, отвечает ли ${addressOf(row)}`"
             @click="probe(row)"
           >
-            Check
+            Проверить
           </button>
           <button
             v-if="canManage && row.scope_type === props.scope"
@@ -711,16 +711,16 @@ onBeforeUnmount(() => {
             type="button"
             @click="openOverride(row)"
           >
-            Edit
+            Изменить
           </button>
           <button
             v-else-if="canManage"
             class="btn btn-small"
             type="button"
-            title="Write down what is different here"
+            title="Записать, что здесь отличается"
             @click="openOverride(row)"
           >
-            Change here
+            Изменить здесь
           </button>
         </div>
         <div v-if="isOpen(row)" class="block-body">
@@ -736,13 +736,13 @@ onBeforeUnmount(() => {
                  one. A page about a single deploy module already has a table naming
                  it directly above this one, and saying it again in a second table of
                  its own reads as a second module rather than as a repetition. -->
-            <th v-if="severalModules">Module</th>
+            <th v-if="severalModules">Модуль</th>
             <th>{{ words.address }}</th>
             <!-- Where a row came from is worth saying on a project or a group, where
                  it may have been decided above. On the instance there is nothing
                  above, so the column would only ever say the same thing. -->
-            <th v-if="props.scope !== 'instance'">From</th>
-            <th>On</th>
+            <th v-if="props.scope !== 'instance'">Откуда</th>
+            <th>Вкл</th>
             <th />
           </tr>
         </thead>
@@ -766,7 +766,7 @@ onBeforeUnmount(() => {
                 type="button"
                 :disabled="!canManage || busy === row.id"
                 :aria-pressed="row.enabled"
-                :title="row.enabled ? 'On' : 'Off'"
+                :title="row.enabled ? 'Вкл' : 'Выкл'"
                 @click="toggle(row)"
               >
                 <span class="knob" />
@@ -788,7 +788,7 @@ onBeforeUnmount(() => {
                 :disabled="busy === row.id"
                 @click="test(row)"
               >
-                Test
+                Тест
               </button>
               <!-- A place rather than a destination: whether it can be reached is
                    asked of it and of nothing else. -->
@@ -797,10 +797,10 @@ onBeforeUnmount(() => {
                 class="btn btn-small"
                 type="button"
                 :disabled="busy === row.id"
-                :title="`Ask whether ${addressOf(row)} answers`"
+                :title="`Узнать, отвечает ли ${addressOf(row)}`"
                 @click="probe(row)"
               >
-                Check
+                Проверить
               </button>
               <button
                 v-if="canManage && row.scope_type === props.scope"
@@ -808,16 +808,16 @@ onBeforeUnmount(() => {
                 type="button"
                 @click="openOverride(row)"
               >
-                Edit
+                Изменить
               </button>
               <button
                 v-else-if="canManage"
                 class="btn btn-small"
                 type="button"
-                :title="'Write down what is different here'"
+                :title="'Записать, что здесь отличается'"
                 @click="openOverride(row)"
               >
-                Change here
+                Изменить здесь
               </button>
               <button
                 v-if="canManage && row.scope_type === props.scope"
@@ -825,7 +825,7 @@ onBeforeUnmount(() => {
                 type="button"
                 aria-haspopup="menu"
                 :aria-expanded="openTargetId === row.id"
-                :aria-label="`Actions for ${describe(row)}`"
+                :aria-label="`Действия для ${describe(row)}`"
                 @click="showTargetMenu(row, $event)"
               >⋯</button>
               </div>
@@ -835,9 +835,9 @@ onBeforeUnmount(() => {
       </table>
 
       <div v-else class="card empty">
-        Nothing is configured, so nothing will be announced here. What a pipeline
-        says about notifications decides whether it speaks; this list says where a
-        message would go.
+        Здесь ничего не настроено, поэтому объявлять нечего. То, что конвейер
+        говорит об уведомлениях, решает, будет ли он говорить; этот список
+        говорит, куда отправилось бы сообщение.
       </div>
 
       <Teleport to="#teleports">
@@ -848,10 +848,10 @@ onBeforeUnmount(() => {
           :style="{ top: `${targetPanel.top}px`, left: `${targetPanel.left}px` }"
         >
           <NuxtLink :to="targetRecordUrl(openedTarget)" @click="closeTargetMenu">
-            Open record
+            Открыть запись
           </NuxtLink>
           <button class="row-menu-danger" type="button" :disabled="busy === openedTarget.id" @click="remove(openedTarget)">
-            {{ busy === openedTarget.id ? 'Deleting…' : 'Delete' }}
+            {{ busy === openedTarget.id ? 'Удаление…' : 'Удалить' }}
           </button>
         </div>
       </Teleport>
@@ -863,7 +863,7 @@ onBeforeUnmount(() => {
           <!-- Asked only when there is a choice to make. On the module's own page
                there is one module, and offering a list of one is noise. -->
           <div v-if="!editing.id && available.length > 1" class="field">
-            <label for="recipient-module">Module</label>
+            <label for="recipient-module">Модуль</label>
             <select id="recipient-module" v-model="editing.moduleId">
               <option v-for="one in available" :key="one.id" :value="one.id">
                 {{ one.name }} ({{ one.kind }})
@@ -875,16 +875,16 @@ onBeforeUnmount(() => {
                left empty here keeps whatever is above, and a box filled in does not
                touch what the row inherits. -->
           <p v-if="editing.overrideId" class="muted form-note">
-            Only what you fill in is changed here. Everything left alone keeps coming
-            from above.
+            Здесь изменяется только то, что вы заполните. Всё оставленное
+            без внимания продолжает браться сверху.
           </p>
 
           <div class="field">
-            <label for="recipient-name">Name</label>
+            <label for="recipient-name">Название</label>
             <input
               id="recipient-name"
               v-model="editing.label"
-              :placeholder="`What this ${words.one} is for — the shared chat, production`"
+              :placeholder="`Назначение этого ${words.one} — общий чат, production`"
             >
           </div>
 
@@ -899,15 +899,15 @@ onBeforeUnmount(() => {
             >
             <div v-if="spec.description" class="muted field-note">{{ spec.description }}</div>
             <div v-if="spec.secret && editing.overrideId" class="muted field-note">
-              Left empty, the value from above is kept. What is stored is never shown.
+              Если оставить пустым, значение сверху сохраняется. Сохранённое значение никогда не показывается.
             </div>
           </div>
 
           <div v-if="formError" class="alert alert-error">{{ formError }}</div>
 
           <div class="form-actions">
-            <button class="btn btn-primary" type="submit" :disabled="formBusy">Save</button>
-            <button class="btn" type="button" @click="closeForm">Cancel</button>
+            <button class="btn btn-primary" type="submit" :disabled="formBusy">Сохранить</button>
+            <button class="btn" type="button" @click="closeForm">Отмена</button>
           </div>
         </div>
       </form>

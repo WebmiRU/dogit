@@ -72,21 +72,21 @@ interface NavGroup {
 const navGroups = computed<NavGroup[]>(() => [
   {
     key: 'overview',
-    label: 'Overview',
+    label: 'Обзор',
     icon: 'overview',
     items: [
-      { label: 'Dashboard', to: '/', icon: 'dashboard', match: '/' },
-      { label: 'Activity', to: '/activity', icon: 'activity', match: '/activity' },
+      { label: 'Главная', to: '/', icon: 'dashboard', match: '/' },
+      { label: 'Активность', to: '/activity', icon: 'activity', match: '/activity' },
     ],
   },
   {
     key: 'workspace',
-    label: 'Workspace',
+    label: 'Рабочее пространство',
     icon: 'workspace',
     items: [
-      { label: 'Projects', to: '/projects', icon: 'projects', match: '/projects' },
-      { label: 'Groups', to: '/groups', icon: 'groups', match: '/groups' },
-      { label: 'Merge requests', to: '/merge-requests', icon: 'merge', match: '/merge-requests' },
+      { label: 'Проекты', to: '/projects', icon: 'projects', match: '/projects' },
+      { label: 'Группы', to: '/groups', icon: 'groups', match: '/groups' },
+      { label: 'Запросы на слияние', to: '/merge-requests', icon: 'merge', match: '/merge-requests' },
     ],
   },
   {
@@ -95,7 +95,7 @@ const navGroups = computed<NavGroup[]>(() => [
     // "Registries" again — two rows for one place, and no way to tell which one you were
     // on. The caption already names the section; the entries are what it contains.
     key: 'store',
-    label: 'Registries',
+    label: 'Реестры',
     icon: 'store',
     // Only what this instance can answer. A menu that lists a kind of registry this build
     // cannot hold says the feature is planned, which is a plan rather than a fact — and it
@@ -113,13 +113,13 @@ const navGroups = computed<NavGroup[]>(() => [
     // has, and a reader who clicks a part is told it needs administrator rights rather
     // than finding a page that quietly renders nothing.
     key: 'admin',
-    label: 'Administration',
+    label: 'Администрирование',
     icon: 'admin',
     items: [
-      { label: 'Overview', to: '/admin', icon: 'admin-overview', match: '/admin' },
-      { label: 'Modules', to: '/admin/modules', icon: 'modules', match: '/admin/modules' },
-      { label: 'Users', to: '/admin/users', icon: 'users', match: '/admin/users' },
-      { label: 'Runners', to: '/admin/runners', icon: 'runners', match: '/admin/runners' },
+      { label: 'Обзор', to: '/admin', icon: 'admin-overview', match: '/admin' },
+      { label: 'Модули', to: '/admin/modules', icon: 'modules', match: '/admin/modules' },
+      { label: 'Пользователи', to: '/admin/users', icon: 'users', match: '/admin/users' },
+      { label: 'Раннеры', to: '/admin/runners', icon: 'runners', match: '/admin/runners' },
     ],
   },
 ])
@@ -182,13 +182,13 @@ const onRepository = computed(() => route.path.startsWith('/p/'))
               <div class="muted">{{ user.username }}</div>
             </div>
           </div>
-          <NuxtLink to="/settings/profile" class="menu-item">Profile</NuxtLink>
-          <NuxtLink to="/settings/ssh-keys" class="menu-item">SSH keys</NuxtLink>
-          <button class="menu-item" type="button" @click="logout">Sign out</button>
+          <NuxtLink to="/settings/profile" class="menu-item">Профиль</NuxtLink>
+          <NuxtLink to="/settings/ssh-keys" class="menu-item">SSH-ключи</NuxtLink>
+          <button class="menu-item" type="button" @click="logout">Выйти</button>
         </div>
       </div>
 
-      <NuxtLink v-else to="/login" class="btn">Sign in</NuxtLink>
+      <NuxtLink v-else to="/login" class="btn">Войти</NuxtLink>
     </header>
 
     <!-- The left column of the shell. One column, the same width on every route, holding
@@ -197,7 +197,7 @@ const onRepository = computed(() => route.path.startsWith('/p/'))
          only thing that knows what the project is — so the slot stands empty until it
          arrives rather than being filled with a guess. -->
     <aside class="app-rail">
-      <nav v-if="user && !onRepository" class="app-nav-rail" aria-label="Main sections">
+      <nav v-if="user && !onRepository" class="app-nav-rail" aria-label="Основные разделы">
           <section
             v-for="group in navGroups"
             :key="group.key"
@@ -244,7 +244,7 @@ const onRepository = computed(() => route.path.startsWith('/p/'))
 
         <div v-if="user && !onRepository" class="sidebar-footer">
           <div class="muted">dogit</div>
-          <div class="muted" style="font-size: 11px">early development</div>
+          <div class="muted" style="font-size: 11px">ранняя разработка</div>
         </div>
       </aside>
 
@@ -264,7 +264,7 @@ const onRepository = computed(() => route.path.startsWith('/p/'))
         <span class="dot">·</span>
         <span>© 2026</span>
         <span class="dot">·</span>
-        <span>self-hosted, all rights reserved</span>
+        <span>self-hosted, все права защищены</span>
       </footer>
   </div>
   </div>

@@ -62,8 +62,8 @@ const targetCandidates = computed(() => branches.value.filter(branch => branch.n
 
 async function compareBranches() {
   error.value = ''
-  if (!branches.value.length) { error.value = 'No branches are available. Push a branch to the repository first.'; return }
-  if (!source.value || !target.value || source.value === target.value) { error.value = 'Choose two different branches to compare.'; return }
+  if (!branches.value.length) { error.value = 'Нет доступных ветвей. Сначала отправьте ветвь в репозиторий.'; return }
+  if (!source.value || !target.value || source.value === target.value) { error.value = 'Выберите две разные ветви для сравнения.'; return }
   comparing.value = true
   compareResult.value = null
   try {
@@ -78,7 +78,7 @@ async function compareBranches() {
       commits_behind: response.commits_behind ?? 0,
     }
     if (compareResult.value.commits_ahead === 0 && compareResult.value.commits.length === 0) {
-      error.value = 'The source branch has no commits that the target branch is missing.'
+      error.value = 'У ветви-источника нет коммитов, которых не хватает целевой ветви.'
       compareResult.value = null
       return
     }
@@ -86,7 +86,7 @@ async function compareBranches() {
     stage.value = 'details'
     activeTab.value = 'commits'
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'The branches could not be compared.'
+    error.value = caught instanceof ApiError ? caught.message : 'Ветви не удалось сравнить.'
   } finally { comparing.value = false }
 }
 
@@ -161,7 +161,7 @@ function prefixMarkdownLine(prefix: string) {
     el.setSelectionRange(cursor + prefix.length, cursor + prefix.length)
   })
 }
-function insertLink() { insertMarkdown('[link text](', ')') }
+function insertLink() { insertMarkdown('[текст ссылки](', ')') }
 function formatDate(value?: string) {
   if (!value) return '—'
   const date = new Date(value)
@@ -180,9 +180,9 @@ function jumpToDiff(direction: number) {
 
 async function submit() {
   error.value = ''
-  if (!source.value || !target.value || source.value === target.value) { error.value = 'Choose different source and target branches.'; stage.value = 'branches'; return }
+  if (!source.value || !target.value || source.value === target.value) { error.value = 'Выберите разные ветвь-источник и целевую ветвь.'; stage.value = 'branches'; return }
   const requestTitle = title.value.trim()
-  if (!requestTitle) { error.value = 'A title is required.'; return }
+  if (!requestTitle) { error.value = 'Заголовок обязателен.'; return }
   submitting.value = true
   try {
     const response = await api.post<{ merge_request: MergeRequest; existing?: boolean }>('/projects/' + props.projectId + '/merge_requests', {
@@ -201,7 +201,7 @@ async function submit() {
     })
     emit('created', response.merge_request)
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'The merge request could not be created.'
+    error.value = caught instanceof ApiError ? caught.message : 'Запрос на слияние не удалось создать.'
   } finally { submitting.value = false }
 }
 </script>
@@ -209,173 +209,173 @@ async function submit() {
 <template>
   <div class="mr-create-page">
     <nav class="mr-create-breadcrumb" aria-label="Breadcrumb">
-      <NuxtLink to="/projects">Projects</NuxtLink><span aria-hidden="true">/</span>
+      <NuxtLink to="/projects">Проекты</NuxtLink><span aria-hidden="true">/</span>
       <NuxtLink :to="'/p/' + projectPath">{{ projectName }}</NuxtLink><span aria-hidden="true">/</span>
-      <NuxtLink :to="'/p/' + projectPath + '/-/merge_requests'">Merge requests</NuxtLink><span aria-hidden="true">/</span>
-      <strong>New merge request</strong>
+      <NuxtLink :to="'/p/' + projectPath + '/-/merge_requests'">Запросы на слияние</NuxtLink><span aria-hidden="true">/</span>
+      <strong>Новый запрос на слияние</strong>
     </nav>
 
     <section v-if="stage === 'branches'" class="mr-create-stage">
-      <h1>New merge request</h1>
-      <p class="mr-page-intro">Select the source and target branches to compare your changes.</p>
+      <h1>Новый запрос на слияние</h1>
+      <p class="mr-page-intro">Выберите ветвь-источник и целевую ветвь, чтобы сравнить ваши изменения.</p>
       <div class="mr-branch-select-grid">
         <section class="mr-branch-select-card">
-          <div class="mr-field-heading"><span class="mr-branch-avatar">↗</span><div><h2>Source branch</h2><p>The branch containing your changes</p></div></div>
-          <label for="mr-create-source-project">Source project</label>
+          <div class="mr-field-heading"><span class="mr-branch-avatar">↗</span><div><h2>Ветвь-источник</h2><p>Ветвь с вашими изменениями</p></div></div>
+          <label for="mr-create-source-project">Проект-источник</label>
           <select id="mr-create-source-project" v-model="sourceProject"><option :value="projectId">{{ projectName }} ({{ projectPath }})</option></select>
-          <label for="mr-create-source-branch">Source branch</label>
+          <label for="mr-create-source-branch">Ветвь-источник</label>
           <select id="mr-create-source-branch" v-model="source" required>
-            <option value="" disabled>Select source branch</option>
+            <option value="" disabled>Выберите ветвь-источник</option>
             <option v-for="branch in sourceCandidates" :key="branch.name" :value="branch.name">{{ branch.name }}</option>
           </select>
-          <div class="mr-selected-branch"><span class="mr-source-dot"></span><span>{{ source || 'Choose a source branch' }}</span></div>
+          <div class="mr-selected-branch"><span class="mr-source-dot"></span><span>{{ source || 'Выберите ветвь-источник' }}</span></div>
         </section>
         <div class="mr-branch-select-direction" aria-hidden="true">→</div>
         <section class="mr-branch-select-card">
-          <div class="mr-field-heading"><span class="mr-branch-avatar target">↙</span><div><h2>Target branch</h2><p>The branch that will receive the changes</p></div></div>
-          <label for="mr-create-target-project">Target project</label>
+          <div class="mr-field-heading"><span class="mr-branch-avatar target">↙</span><div><h2>Целевая ветвь</h2><p>Ветвь, которая получит изменения</p></div></div>
+          <label for="mr-create-target-project">Целевой проект</label>
           <select id="mr-create-target-project" v-model="targetProject"><option :value="projectId">{{ projectName }} ({{ projectPath }})</option></select>
-          <label for="mr-create-target-branch">Target branch</label>
+          <label for="mr-create-target-branch">Целевая ветвь</label>
           <select id="mr-create-target-branch" v-model="target" required>
             <option v-for="branch in targetCandidates" :key="branch.name" :value="branch.name">{{ branch.name }}</option>
           </select>
-          <div class="mr-selected-branch"><span class="mr-target-dot"></span><span>{{ target || 'Choose a target branch' }}</span><span v-if="target === defaultBranch" class="mr-default-tag">Default</span></div>
+          <div class="mr-selected-branch"><span class="mr-target-dot"></span><span>{{ target || 'Выберите целевую ветвь' }}</span><span v-if="target === defaultBranch" class="mr-default-tag">По умолчанию</span></div>
         </section>
       </div>
       <div v-if="error" class="mr-inline-error" role="alert">{{ error }}</div>
-      <div v-if="!branches.length" class="mr-inline-notice">No branches are available yet. Push at least one branch before opening a merge request.</div>
-      <div v-else-if="branches.length < 2" class="mr-inline-notice">You need at least two branches to open a merge request.</div>
+      <div v-if="!branches.length" class="mr-inline-notice">Доступных ветвей пока нет. Отправьте хотя бы одну ветвь перед созданием запроса на слияние.</div>
+      <div v-else-if="branches.length < 2" class="mr-inline-notice">Для создания запроса на слияние нужно минимум две ветви.</div>
       <div class="mr-compare-actions">
-        <NuxtLink class="btn" :to="'/p/' + projectPath + '/-/merge_requests'">Cancel</NuxtLink>
+        <NuxtLink class="btn" :to="'/p/' + projectPath + '/-/merge_requests'">Отмена</NuxtLink>
         <button class="btn btn-primary" type="button" :disabled="comparing || branches.length < 2 || !source || !target || source === target" @click="compareBranches">
-          {{ comparing ? 'Comparing branches…' : 'Compare branches and continue' }}
+          {{ comparing ? 'Сравнение ветвей…' : 'Сравнить ветви и продолжить' }}
         </button>
       </div>
     </section>
 
     <section v-else class="mr-create-stage mr-details-stage">
-      <h1>New merge request</h1>
-      <p class="mr-branch-summary">From <code>{{ source }}</code> into <code>{{ target }}</code>
-        <button class="mr-text-button" type="button" @click="stage = 'branches'">Change branches</button>
+      <h1>Новый запрос на слияние</h1>
+      <p class="mr-branch-summary">Из <code>{{ source }}</code> в <code>{{ target }}</code>
+        <button class="mr-text-button" type="button" @click="stage = 'branches'">Изменить ветви</button>
       </p>
 
       <form class="mr-create-form" @submit.prevent="submit">
         <div class="mr-main-fields">
           <div class="mr-field">
-            <label for="mr-title">Title <span class="required">*</span></label>
-            <input id="mr-title" v-model="title" :placeholder="titlePlaceholder || 'Describe the change'" maxlength="255" required>
+            <label for="mr-title">Заголовок <span class="required">*</span></label>
+            <input id="mr-title" v-model="title" :placeholder="titlePlaceholder || 'Опишите изменение'" maxlength="255" required>
           </div>
-          <label class="mr-draft-option"><input v-model="draft" type="checkbox"><span>Mark as draft</span><small>Drafts cannot be merged until marked ready.</small></label>
+          <label class="mr-draft-option"><input v-model="draft" type="checkbox"><span>Отметить как черновик</span><small>Черновики нельзя слить, пока они не отмечены готовыми.</small></label>
 
           <div class="mr-field">
-            <div class="mr-label-row"><label for="mr-description">Description</label><button class="mr-text-button" type="button" @click="plainEditing = !plainEditing">{{ plainEditing ? 'Show formatting toolbar' : 'Switch to plain text editing' }}</button></div>
+            <div class="mr-label-row"><label for="mr-description">Описание</label><button class="mr-text-button" type="button" @click="plainEditing = !plainEditing">{{ plainEditing ? 'Показать панель форматирования' : 'Перейти к редактированию обычным текстом' }}</button></div>
             <div class="mr-markdown-editor">
-              <div v-if="!plainEditing" class="mr-markdown-toolbar" role="toolbar" aria-label="Description formatting">
-                <button type="button" title="Bold" @click="insertMarkdown('**', '**')"><strong>B</strong></button>
-                <button type="button" title="Italic" @click="insertMarkdown('*', '*')"><em>I</em></button>
-                <button type="button" title="Strikethrough" @click="insertMarkdown('~~', '~~')"><s>S</s></button>
+              <div v-if="!plainEditing" class="mr-markdown-toolbar" role="toolbar" aria-label="Форматирование описания">
+                <button type="button" title="Полужирный" @click="insertMarkdown('**', '**')"><strong>B</strong></button>
+                <button type="button" title="Курсив" @click="insertMarkdown('*', '*')"><em>I</em></button>
+                <button type="button" title="Зачёркнутый" @click="insertMarkdown('~~', '~~')"><s>S</s></button>
                 <span class="mr-toolbar-separator"></span>
-                <button type="button" title="Bulleted list" @click="prefixMarkdownLine('- ')">☷</button>
-                <button type="button" title="Numbered list" @click="prefixMarkdownLine('1. ')">1.</button>
-                <button type="button" title="Task list" @click="prefixMarkdownLine('- [ ] ')">☑</button>
+                <button type="button" title="Маркированный список" @click="prefixMarkdownLine('- ')">☷</button>
+                <button type="button" title="Нумерованный список" @click="prefixMarkdownLine('1. ')">1.</button>
+                <button type="button" title="Список задач" @click="prefixMarkdownLine('- [ ] ')">☑</button>
                 <span class="mr-toolbar-separator"></span>
-                <button type="button" title="Code" @click="insertMarkdown(String.fromCharCode(96), String.fromCharCode(96))">‹›</button>
-                <button type="button" title="Quote" @click="prefixMarkdownLine('&gt; ')">❝</button>
-                <button type="button" title="Insert link" @click="insertLink">↗</button>
-                <button type="button" title="Insert table" @click="insertMarkdown('| Column | Column |' + '\n' + '| --- | --- |' + '\n' + '| Value | Value |', '')">▦</button>
-                <button type="button" title="Horizontal rule" @click="insertMarkdown('\n---\n', '')">＋</button>
+                <button type="button" title="Код" @click="insertMarkdown(String.fromCharCode(96), String.fromCharCode(96))">‹›</button>
+                <button type="button" title="Цитата" @click="prefixMarkdownLine('&gt; ')">❝</button>
+                <button type="button" title="Вставить ссылку" @click="insertLink">↗</button>
+                <button type="button" title="Вставить таблицу" @click="insertMarkdown('| Столбец | Столбец |' + '\n' + '| --- | --- |' + '\n' + '| Значение | Значение |', '')">▦</button>
+                <button type="button" title="Горизонтальная линия" @click="insertMarkdown('\n---\n', '')">＋</button>
               </div>
-              <textarea id="mr-description" ref="descriptionEl" v-model="description" rows="8" placeholder="Write a description, explain the change, and add testing notes for reviewers."></textarea>
-              <div class="mr-markdown-footer"><span>Markdown supported</span><span>⌘ Enter to submit</span></div>
+              <textarea id="mr-description" ref="descriptionEl" v-model="description" rows="8" placeholder="Напишите описание, объясните изменение и добавьте заметки о тестировании для рецензентов."></textarea>
+              <div class="mr-markdown-footer"><span>Поддерживается Markdown</span><span>⌘ Enter для отправки</span></div>
             </div>
-            <p class="mr-field-help">Add context, implementation notes, and test results for reviewers.</p>
+            <p class="mr-field-help">Добавьте контекст, заметки о реализации и результаты тестов для рецензентов.</p>
           </div>
 
           <div class="mr-extra-grid">
             <div class="mr-field">
-              <label for="mr-assignee">Assignee</label>
+              <label for="mr-assignee">Исполнитель</label>
               <div class="mr-input-action-row">
-                <select id="mr-assignee" v-model="assigneeId"><option value="">Unassigned</option><option v-for="member in members" :key="member.user.id" :value="member.user.id">{{ member.user.name || member.user.username }} (@{{ member.user.username }})</option></select>
-                <button class="mr-text-button" type="button" :disabled="!currentUserId" @click="assigneeId = currentUserId">Assign to me</button>
+                <select id="mr-assignee" v-model="assigneeId"><option value="">Не назначен</option><option v-for="member in members" :key="member.user.id" :value="member.user.id">{{ member.user.name || member.user.username }} (@{{ member.user.username }})</option></select>
+                <button class="mr-text-button" type="button" :disabled="!currentUserId" @click="assigneeId = currentUserId">Назначить мне</button>
               </div>
             </div>
             <div class="mr-field">
-              <label for="mr-reviewer">Reviewer</label>
-              <select id="mr-reviewer" v-model="reviewerId"><option value="">Unassigned</option><option v-for="member in members" :key="member.user.id" :value="member.user.id">{{ member.user.name || member.user.username }} (@{{ member.user.username }})</option></select>
+              <label for="mr-reviewer">Рецензент</label>
+              <select id="mr-reviewer" v-model="reviewerId"><option value="">Не назначен</option><option v-for="member in members" :key="member.user.id" :value="member.user.id">{{ member.user.name || member.user.username }} (@{{ member.user.username }})</option></select>
             </div>
             <div class="mr-field">
-              <label for="mr-milestone">Milestone</label>
-              <input id="mr-milestone" v-model="milestone" list="mr-milestone-options" placeholder="Select milestone or enter a name">
+              <label for="mr-milestone">Этап</label>
+              <input id="mr-milestone" v-model="milestone" list="mr-milestone-options" placeholder="Выберите этап или введите название">
               <datalist id="mr-milestone-options"><option v-for="option in knownMilestones" :key="option" :value="option"></option></datalist>
             </div>
             <div class="mr-field">
-              <label for="mr-label-input">Labels</label>
-              <div class="mr-label-input-row"><input id="mr-label-input" v-model="labelInput" list="mr-label-options" placeholder="Select or type a label" @keydown="handleLabelKey"><button type="button" class="btn mr-add-label" @click="addLabels">Add</button></div>
+              <label for="mr-label-input">Метки</label>
+              <div class="mr-label-input-row"><input id="mr-label-input" v-model="labelInput" list="mr-label-options" placeholder="Выберите или введите метку" @keydown="handleLabelKey"><button type="button" class="btn mr-add-label" @click="addLabels">Добавить</button></div>
               <datalist id="mr-label-options"><option v-for="option in knownLabels" :key="option" :value="option"></option></datalist>
-              <div v-if="labels.length" class="mr-label-chips"><span v-for="label in labels" :key="label" class="mr-label-chip">{{ label }}<button type="button" :aria-label="'Remove label ' + label" @click="removeLabel(label)">×</button></span></div>
+              <div v-if="labels.length" class="mr-label-chips"><span v-for="label in labels" :key="label" class="mr-label-chip">{{ label }}<button type="button" :aria-label="'Удалить метку ' + label" @click="removeLabel(label)">×</button></span></div>
             </div>
           </div>
 
           <div class="mr-field mr-pipeline-field">
-            <label for="mr-pipeline-policy">Merge can start</label>
-            <select id="mr-pipeline-policy" v-model="pipelineRequired"><option :value="false">Anytime</option><option :value="true">After the source branch pipeline succeeds</option></select>
-            <p class="mr-field-help">When required, the merge action stays unavailable until the latest source-branch pipeline passes.</p>
+            <label for="mr-pipeline-policy">Слияние может начаться</label>
+            <select id="mr-pipeline-policy" v-model="pipelineRequired"><option :value="false">В любое время</option><option :value="true">После успешного выполнения пайплайна ветви-источника</option></select>
+            <p class="mr-field-help">Если требуется, действие слияния остаётся недоступным, пока не пройдёт последний пайплайн ветви-источника.</p>
           </div>
 
           <section class="mr-merge-options">
-            <h2>Merge options</h2>
-            <label class="mr-option-row"><input v-model="removeSourceBranch" type="checkbox"><span><strong>Delete source branch when merge request is accepted.</strong><small>Remove the source branch after a successful merge.</small></span></label>
-            <label class="mr-option-row"><input v-model="squash" type="checkbox"><span><strong>Squash commits when merge request is accepted.</strong><small>Combine the source branch commits into one commit.</small></span></label>
+            <h2>Параметры слияния</h2>
+            <label class="mr-option-row"><input v-model="removeSourceBranch" type="checkbox"><span><strong>Удалить ветвь-источник при принятии запроса на слияние.</strong><small>Удалить ветвь-источник после успешного слияния.</small></span></label>
+            <label class="mr-option-row"><input v-model="squash" type="checkbox"><span><strong>Объединить коммиты при принятии запроса на слияние.</strong><small>Объединить коммиты ветви-источника в один коммит.</small></span></label>
           </section>
         </div>
 
         <div v-if="error" class="mr-inline-error" role="alert">{{ error }}</div>
-        <footer class="mr-create-actions"><div class="mr-action-note">Changes will be reviewed before they are merged.</div><div class="mrc-action-buttons">
-          <NuxtLink class="btn" :to="'/p/' + projectPath + '/-/merge_requests'">Cancel</NuxtLink>
-          <button class="btn btn-primary" type="submit" :disabled="submitting || !title.trim() || !compareResult">{{ submitting ? 'Creating…' : 'Create merge request' }}</button>
+        <footer class="mr-create-actions"><div class="mr-action-note">Изменения будут проверены перед слиянием.</div><div class="mrc-action-buttons">
+          <NuxtLink class="btn" :to="'/p/' + projectPath + '/-/merge_requests'">Отмена</NuxtLink>
+          <button class="btn btn-primary" type="submit" :disabled="submitting || !title.trim() || !compareResult">{{ submitting ? 'Создание…' : 'Создать запрос на слияние' }}</button>
         </div></footer>
       </form>
 
       <section class="mr-preview">
-        <div class="mr-preview-tabs" role="tablist" aria-label="Merge request preview">
-          <button type="button" role="tab" :aria-selected="activeTab === 'commits'" :class="{ active: activeTab === 'commits' }" @click="activeTab = 'commits'">Commits <span class="mr-tab-count">{{ commitCount }}</span></button>
-          <button type="button" role="tab" :aria-selected="activeTab === 'changes'" :class="{ active: activeTab === 'changes' }" @click="activeTab = 'changes'">Changes <span class="mr-tab-count">{{ stats?.files_changed ?? files.length }}</span></button>
+        <div class="mr-preview-tabs" role="tablist" aria-label="Предпросмотр запроса на слияние">
+          <button type="button" role="tab" :aria-selected="activeTab === 'commits'" :class="{ active: activeTab === 'commits' }" @click="activeTab = 'commits'">Коммиты <span class="mr-tab-count">{{ commitCount }}</span></button>
+          <button type="button" role="tab" :aria-selected="activeTab === 'changes'" :class="{ active: activeTab === 'changes' }" @click="activeTab = 'changes'">Изменения <span class="mr-tab-count">{{ stats?.files_changed ?? files.length }}</span></button>
         </div>
         <div v-if="activeTab === 'commits'" class="mr-commit-preview">
-          <div class="mr-preview-summary">{{ commitCount }} {{ commitCount === 1 ? 'commit' : 'commits' }} from <code>{{ source }}</code> into <code>{{ target }}</code></div>
-          <div v-if="!commits.length" class="mr-preview-empty">No commits to show.</div>
+          <div class="mr-preview-summary">{{ commitCount }} {{ commitCount === 1 ? 'коммит' : 'коммитов' }} из <code>{{ source }}</code> в <code>{{ target }}</code></div>
+          <div v-if="!commits.length" class="mr-preview-empty">Нет коммитов для показа.</div>
           <article v-for="commit in commits" :key="commit.sha" class="mr-preview-commit">
             <span class="mr-commit-avatar">{{ (commit.author_name || '?').slice(0, 1).toUpperCase() }}</span>
-            <div class="mr-commit-message"><strong>{{ commit.subject || commit.message }}</strong><small>{{ commit.author_name }} authored {{ formatDate(commit.timestamp) }}</small></div>
+            <div class="mr-commit-message"><strong>{{ commit.subject || commit.message }}</strong><small>{{ commit.author_name }} — автор, {{ formatDate(commit.timestamp) }}</small></div>
             <code class="mr-commit-sha">{{ shortSha(commit) }}</code>
           </article>
         </div>
         <div v-else class="mr-changes-preview">
           <div class="mr-diff-summary">
-            <div class="mr-diff-total"><strong>{{ stats?.files_changed ?? files.length }}</strong> files changed <span class="mr-additions">+{{ stats?.additions ?? 0 }}</span> <span class="mr-deletions">−{{ stats?.deletions ?? 0 }}</span></div>
-            <div class="mr-diff-actions"><button type="button" class="mr-icon-button" title="Previous changed file" @click="jumpToDiff(-1)">↑</button><button type="button" class="mr-icon-button" title="Next changed file" @click="jumpToDiff(1)">↓</button><button type="button" class="mr-icon-button" :title="diffsExpanded ? 'Collapse all diffs' : 'Expand all diffs'" @click="diffsExpanded = !diffsExpanded">{{ diffsExpanded ? '−' : '+' }}</button><button type="button" class="mr-icon-button" :aria-pressed="wrapLines" title="Wrap long lines" @click="wrapLines = !wrapLines">↩</button></div>
+            <div class="mr-diff-total"><strong>{{ stats?.files_changed ?? files.length }}</strong> файлов изменено <span class="mr-additions">+{{ stats?.additions ?? 0 }}</span> <span class="mr-deletions">−{{ stats?.deletions ?? 0 }}</span></div>
+            <div class="mr-diff-actions"><button type="button" class="mr-icon-button" title="Предыдущий изменённый файл" @click="jumpToDiff(-1)">↑</button><button type="button" class="mr-icon-button" title="Следующий изменённый файл" @click="jumpToDiff(1)">↓</button><button type="button" class="mr-icon-button" :title="diffsExpanded ? 'Свернуть все различия' : 'Развернуть все различия'" @click="diffsExpanded = !diffsExpanded">{{ diffsExpanded ? '−' : '+' }}</button><button type="button" class="mr-icon-button" :aria-pressed="wrapLines" title="Перенос длинных строк" @click="wrapLines = !wrapLines">↩</button></div>
           </div>
           <div class="mr-diff-workspace">
             <aside v-if="filesPaneOpen" class="mr-files-pane">
-              <div class="mr-files-heading"><strong>Files</strong><span class="mr-tab-count">{{ visibleFiles.length }}</span><div class="mr-fill"></div><button type="button" class="mr-icon-button" title="Hide file list" @click="filesPaneOpen = false">◧</button></div>
-              <label class="mr-file-search"><span aria-hidden="true">⌕</span><input v-model="fileSearch" type="search" placeholder="Search (e.g. *.vue)"></label>
+              <div class="mr-files-heading"><strong>Файлы</strong><span class="mr-tab-count">{{ visibleFiles.length }}</span><div class="mr-fill"></div><button type="button" class="mr-icon-button" title="Скрыть список файлов" @click="filesPaneOpen = false">◧</button></div>
+              <label class="mr-file-search"><span aria-hidden="true">⌕</span><input v-model="fileSearch" type="search" placeholder="Поиск (напр. *.vue)"></label>
               <div class="mr-file-view-modes">
-                <button type="button" :class="{ active: fileMode === 'list' }" title="List files" :aria-pressed="fileMode === 'list'" @click="fileMode = 'list'">☷</button>
-                <button type="button" :class="{ active: fileMode === 'tree' }" title="Tree view" :aria-pressed="fileMode === 'tree'" @click="fileMode = 'tree'">
+                <button type="button" :class="{ active: fileMode === 'list' }" title="Список файлов" :aria-pressed="fileMode === 'list'" @click="fileMode = 'list'">☷</button>
+                <button type="button" :class="{ active: fileMode === 'tree' }" title="Дерево" :aria-pressed="fileMode === 'tree'" @click="fileMode = 'tree'">
                   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="3" r="1.5" /><circle cx="4" cy="13" r="1.5" /><circle cx="12" cy="5" r="1.5" /><path d="M4 4.5v7M4 8h3a5 5 0 0 0 5-5" /></svg>
                 </button>
               </div>
-              <div v-if="!visibleFiles.length" class="mr-no-files">No files match this search.</div>
+              <div v-if="!visibleFiles.length" class="mr-no-files">Нет файлов, соответствующих этому поиску.</div>
               <button v-for="change in visibleFiles" :key="change.path" type="button" class="mr-file-row" :style="{ paddingLeft: fileMode === 'tree' ? (change.path.split('/').length - 1) * 12 + 9 + 'px' : '9px' }" @click="jumpToFile(files.indexOf(change))">
                 <span class="mr-file-status" :class="'status-' + change.status">{{ change.status === 'added' ? '+' : change.status === 'deleted' ? '−' : change.status === 'renamed' ? '↪' : '•' }}</span>
                 <span class="mr-file-name">{{ change.path }}</span><span class="mr-file-stats"><i>+{{ change.additions }}</i><b>−{{ change.deletions }}</b></span>
               </button>
             </aside>
-            <div v-else class="mr-files-collapsed"><button type="button" class="mr-icon-button" title="Show file list" @click="filesPaneOpen = true">◧</button></div>
+            <div v-else class="mr-files-collapsed"><button type="button" class="mr-icon-button" title="Показать список файлов" @click="filesPaneOpen = true">◧</button></div>
             <div class="mr-diff-content">
-              <div class="mr-diff-toolbar"><div class="mr-fill"></div><button type="button" class="mr-diff-mode" :class="{ active: diffMode === 'split' }" :aria-pressed="diffMode === 'split'" @click="diffMode = 'split'">Split</button><button type="button" class="mr-diff-mode" :class="{ active: diffMode === 'unified' }" :aria-pressed="diffMode === 'unified'" @click="diffMode = 'unified'">Unified</button><button type="button" class="mr-icon-button" :aria-pressed="wrapLines" title="Wrap long lines" @click="wrapLines = !wrapLines">↩</button></div>
-              <div v-if="!files.length" class="mr-preview-empty">No changes to show.</div>
-              <div v-else-if="!diffsExpanded" class="mr-preview-empty">All diffs are collapsed. Use the expand button to show them.</div>
+              <div class="mr-diff-toolbar"><div class="mr-fill"></div><button type="button" class="mr-diff-mode" :class="{ active: diffMode === 'split' }" :aria-pressed="diffMode === 'split'" @click="diffMode = 'split'">Раздельный</button><button type="button" class="mr-diff-mode" :class="{ active: diffMode === 'unified' }" :aria-pressed="diffMode === 'unified'" @click="diffMode = 'unified'">Совмещённый</button><button type="button" class="mr-icon-button" :aria-pressed="wrapLines" title="Перенос длинных строк" @click="wrapLines = !wrapLines">↩</button></div>
+              <div v-if="!files.length" class="mr-preview-empty">Нет изменений для показа.</div>
+              <div v-else-if="!diffsExpanded" class="mr-preview-empty">Все различия свёрнуты. Используйте кнопку разворота, чтобы показать их.</div>
               <div v-else class="mr-diff-file-list">
                 <div v-for="change in visibleFiles" :id="fileId(files.indexOf(change))" :key="change.path" class="mr-preview-diff-file"><DiffFile :change="change" :view-mode="diffMode" :wrap-lines="wrapLines"><template #title><span class="mono">{{ change.path }}</span></template></DiffFile></div>
               </div>

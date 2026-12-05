@@ -20,11 +20,11 @@ const props = defineProps<{
 
 <template>
   <div>
-    <h2 class="page-title">Notifications</h2>
+    <h2 class="page-title">Уведомления</h2>
     <p class="page-subtitle">
-      Who is told when something in {{ props.projectPath }} happens. Rows inherited
-      from the group or the instance are shown here too — switch one off, or change
-      it for this project only.
+      Кого уведомлять, когда что-то происходит в {{ props.projectPath }}. Строки,
+      унаследованные от группы или экземпляра, тоже показываются здесь — выключите
+      одну или измените её только для этого проекта.
     </p>
 
     <ModuleTargets scope="project" :scope-id="props.projectId" :can-manage="props.canManage" />

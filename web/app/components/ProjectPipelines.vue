@@ -120,7 +120,7 @@ async function load(quiet = false) {
     pages.value = Math.max(1, answer.pages ?? 1)
   } catch (caught) {
     if (version !== requestVersion) return
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     if (version === requestVersion) loading.value = false
   }
@@ -150,12 +150,12 @@ const branches = computed(() => {
 })
 
 const states = [
-  { value: '', label: 'Any state' },
-  { value: 'success', label: 'Success' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'canceled', label: 'Canceled' },
-  { value: 'running', label: 'Running' },
-  { value: 'superseded', label: 'Superseded' },
+  { value: '', label: 'Любое состояние' },
+  { value: 'success', label: 'Успешно' },
+  { value: 'failed', label: 'Не удалось' },
+  { value: 'canceled', label: 'Отменён' },
+  { value: 'running', label: 'Выполняется' },
+  { value: 'superseded', label: 'Заменён' },
 ]
 
 /** A search or a filter, dropped. */
@@ -166,10 +166,10 @@ function clearFilters() {
 
 /** "21–40 of 340" — what is shown out of what there is. */
 const range = computed(() => {
-  if (total.value === 0) return 'nothing'
+  if (total.value === 0) return 'ничего'
   const first = (page.value - 1) * 20 + 1
   const last = Math.min(first + pipelines.value.length - 1, total.value)
-  return `${first}\u2013${last} of ${total.value}`
+  return `${first}\u2013${last} из ${total.value}`
 })
 
 /**
@@ -186,10 +186,10 @@ async function start() {
       `/projects/${apiRef.value}/pipelines`,
       { ref: props.defaultBranch || 'main' },
     )
-    notify(`Pipeline #${answer.pipeline.iid} started`, { type: 'success' })
+    notify(`Пайплайн #${answer.pipeline.iid} запущен`, { type: 'success' })
     await navigateTo(`/p/${props.projectPath}/-/pipelines/${answer.pipeline.iid}`)
   } catch (caught) {
-    const message = caught instanceof ApiError ? caught.message : 'the request failed'
+    const message = caught instanceof ApiError ? caught.message : 'запрос не удался'
     error.value = message
     notify(message, { type: 'error', timer: 0 })
   } finally {
@@ -263,7 +263,7 @@ async function downloadLogs(run: ModulePipeline) {
         rawApiUrl(`/projects/${apiRef.value}/pipelines/${run.iid}/jobs/${job.iid}/log`),
         { credentials: 'include' },
       )
-      const output = response.ok ? await response.text() : '(Log is not available yet.)'
+      const output = response.ok ? await response.text() : '(Лог пока недоступен.)'
       return `===== ${job.name} · ${job.status} =====\n\n${output.trimEnd()}\n`
     }))
     const blob = new Blob([sections.join('\n')], { type: 'text/plain;charset=utf-8' })
@@ -273,9 +273,9 @@ async function downloadLogs(run: ModulePipeline) {
     link.download = `pipeline-${run.iid}-logs.txt`
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    notify(`Logs for pipeline #${run.iid} downloaded`, { type: 'success' })
+    notify(`Логи пайплайна #${run.iid} скачаны`, { type: 'success' })
   } catch (caught) {
-    const message = caught instanceof Error ? caught.message : 'could not download pipeline logs'
+    const message = caught instanceof Error ? caught.message : 'не удалось скачать логи пайплайна'
     error.value = message
     notify(message, { type: 'error', timer: 0 })
   } finally {
@@ -293,10 +293,10 @@ async function retryFailed(run: ModulePipeline) {
     for (const job of jobs) {
       await api.post(`/projects/${apiRef.value}/pipelines/${run.iid}/jobs/${job.iid}/retry`, {})
     }
-    notify(`Retrying ${jobs.length} failed job${jobs.length === 1 ? '' : 's'} in pipeline #${run.iid}`, { type: 'success' })
+    notify(`Перезапуск ${jobs.length} неудачн${jobs.length === 1 ? 'ой задачи' : 'их задач'} в пайплайне #${run.iid}`, { type: 'success' })
     await load(true)
   } catch (caught) {
-    const message = caught instanceof ApiError ? caught.message : 'the jobs could not be retried'
+    const message = caught instanceof ApiError ? caught.message : 'задачи не удалось перезапустить'
     error.value = message
     notify(message, { type: 'error', timer: 0 })
   }
@@ -340,10 +340,10 @@ async function retry(run: ModulePipeline, job: PipelineStageJob) {
   error.value = ''
   try {
     await api.post(`/projects/${apiRef.value}/pipelines/${run.iid}/jobs/${job.iid}/retry`, {})
-    notify(`Retrying ${job.name} in pipeline #${run.iid}`, { type: 'success' })
+    notify(`Перезапуск ${job.name} в пайплайне #${run.iid}`, { type: 'success' })
     await load()
   } catch (caught) {
-    const message = caught instanceof ApiError ? caught.message : 'the request failed'
+    const message = caught instanceof ApiError ? caught.message : 'запрос не удался'
     error.value = message
     notify(message, { type: 'error', timer: 0 })
   }
@@ -431,45 +431,45 @@ watch(() => props.projectPath, () => load())
         <nav class="pipelines-breadcrumb" aria-label="Breadcrumb">
           <NuxtLink :to="`/p/${projectPath}`">{{ projectPath }}</NuxtLink>
           <span aria-hidden="true">/</span>
-          <span aria-current="page">Pipelines</span>
+          <span aria-current="page">Пайплайны</span>
         </nav>
-        <h1 class="pipelines-title">Pipelines</h1>
+        <h1 class="pipelines-title">Пайплайны</h1>
         <p class="pipelines-description">
-          Builds, tests and deployments for this project.
-          Configuration: <code class="mono">.dogit-ci.yml</code>
+          Сборки, тесты и развёртывания для этого проекта.
+          Конфигурация: <code class="mono">.dogit-ci.yml</code>
         </p>
       </div>
       <button class="btn btn-primary pipelines-new" type="button" :disabled="starting" @click="start">
         <span class="new-plus" aria-hidden="true">＋</span>
-        {{ starting ? 'Starting…' : 'New pipeline' }}
+        {{ starting ? 'Запуск…' : 'Новый пайплайн' }}
       </button>
     </header>
 
-    <div class="pipelines-summary" aria-label="Pipeline summary for this page">
+    <div class="pipelines-summary" aria-label="Сводка по пайплайнам на этой странице">
       <div class="summary-item">
         <span class="summary-value">{{ total }}</span>
-        <span class="summary-label">Matching runs</span>
+        <span class="summary-label">Соответствующие запуски</span>
       </div>
       <div class="summary-divider" />
       <div class="summary-item">
         <span class="summary-value summary-running">{{ pipelines.filter(run => isLive(run)).length }}</span>
-        <span class="summary-label">Active on this page</span>
+        <span class="summary-label">Активные на этой странице</span>
       </div>
       <div class="summary-divider" />
       <div class="summary-item">
         <span class="summary-value summary-failed">{{ pipelines.filter(run => run.status === 'failed').length }}</span>
-        <span class="summary-label">Failed on this page</span>
+        <span class="summary-label">Неудачные на этой странице</span>
       </div>
-      <span class="summary-context">Current results</span>
+      <span class="summary-context">Текущие результаты</span>
     </div>
 
     <div v-if="error" class="alert alert-error">{{ error }}</div>
 
     <div class="pipeline-toolbar">
       <div class="toolbar-heading">
-        <span class="toolbar-title">Run history</span>
+        <span class="toolbar-title">История запусков</span>
         <span class="toolbar-count">{{ range }}</span>
-        <span v-if="loading" class="refreshing"><span class="refreshing-dot" /> Updating</span>
+        <span v-if="loading" class="refreshing"><span class="refreshing-dot" /> Обновление</span>
       </div>
       <div class="pipeline-filters">
       <label class="search-wrap">
@@ -480,26 +480,26 @@ watch(() => props.projectPath, () => load())
         v-model="typing"
         class="pipelines-filter"
         type="search"
-        placeholder="Search runs, branches and commits"
-        aria-label="Search runs"
+        placeholder="Поиск запусков, ветвей и коммитов"
+        aria-label="Поиск запусков"
       />
       </label>
 
       <select
         :value="view.ref"
-        aria-label="Branch"
+        aria-label="Ветвь"
         @change="remember({ ref: ($event.target as HTMLSelectElement).value })"
       >
-        <option value="">Any branch</option>
+        <option value="">Любая ветвь</option>
         <option v-for="branch in branches" :key="branch" :value="branch">{{ branch }}</option>
         <option v-if="view.ref && !branches.includes(view.ref)" :value="view.ref">
-          {{ view.ref }} (not on this page)
+          {{ view.ref }} (не на этой странице)
         </option>
       </select>
 
       <select
         :value="view.status"
-        aria-label="State"
+        aria-label="Состояние"
         @change="remember({ status: ($event.target as HTMLSelectElement).value })"
       >
         <option v-for="one in states" :key="one.value" :value="one.value">{{ one.label }}</option>
@@ -507,53 +507,53 @@ watch(() => props.projectPath, () => load())
 
       <select
         :value="view.source"
-        aria-label="What started it"
+        aria-label="Чем запущено"
         @change="remember({ source: ($event.target as HTMLSelectElement).value })"
       >
-        <option value="">Pushes and people</option>
-        <option value="push">Pushes</option>
-        <option value="manual">Started by hand</option>
+        <option value="">Отправки и люди</option>
+        <option value="push">Отправки</option>
+        <option value="manual">Запущен вручную</option>
       </select>
       <button
         v-if="view.search || view.status || view.ref || view.source"
         type="button"
         class="clear-filters"
         @click="clearFilters"
-      >Clear filters</button>
+      >Очистить фильтры</button>
       </div>
     </div>
 
-    <div v-if="loading && pipelines.length === 0" class="spinner pipelines-loading">Loading pipelines…</div>
+    <div v-if="loading && pipelines.length === 0" class="spinner pipelines-loading">Загрузка пайплайнов…</div>
 
     <div v-else-if="pipelines.length === 0 && !view.search && !view.status && !view.ref && !view.source" class="card empty pipelines-empty">
       <div class="empty-symbol" aria-hidden="true">⌁</div>
-      <h3>No pipelines yet</h3>
-      <p>Add a <code class="mono">.dogit-ci.yml</code> to the project, then start a run to see its progress here.</p>
+      <h3>Пайплайнов пока нет</h3>
+      <p>Добавьте <code class="mono">.dogit-ci.yml</code> в проект, затем запустите выполнение, чтобы видеть его прогресс здесь.</p>
       <button class="btn btn-primary" type="button" :disabled="starting" @click="start">
-        {{ starting ? 'Starting…' : 'Run a pipeline' }}
+        {{ starting ? 'Запуск…' : 'Запустить пайплайн' }}
       </button>
     </div>
 
     <div v-else-if="pipelines.length === 0" class="card empty pipelines-empty">
       <div class="empty-symbol" aria-hidden="true">⌕</div>
-      <h3>No matching runs</h3>
+      <h3>Нет соответствующих запусков</h3>
       <p>
-        <template v-if="view.search">No runs match “{{ view.search }}”.</template>
-        <template v-else>No runs match the selected filters.</template>
-        Try broadening your search or clearing the filters.
+        <template v-if="view.search">Нет запусков, соответствующих «{{ view.search }}».</template>
+        <template v-else>Нет запусков, соответствующих выбранным фильтрам.</template>
+        Попробуйте расширить поиск или очистить фильтры.
       </p>
-      <button class="btn btn-small" type="button" @click="clearFilters()">Clear filters</button>
+      <button class="btn btn-small" type="button" @click="clearFilters()">Очистить фильтры</button>
     </div>
 
     <div v-else class="pipeline-table-wrap" :aria-busy="loading">
     <table class="admin-table repository-flat-table pipeline-table">
       <thead>
         <tr>
-          <th class="col-status">Status</th>
-          <th class="col-pipeline">Run details</th>
-          <th class="col-by">Triggered by</th>
-          <th class="col-stages">Stages</th>
-          <th class="col-actions">Actions</th>
+          <th class="col-status">Статус</th>
+          <th class="col-pipeline">Детали запуска</th>
+          <th class="col-by">Кем запущено</th>
+          <th class="col-stages">Этапы</th>
+          <th class="col-actions">Действия</th>
         </tr>
       </thead>
       <tbody>
@@ -565,7 +565,7 @@ watch(() => props.projectPath, () => load())
                   {{ statusText[run.status] }}
                 </span>
                 <span class="mono duration">
-                  {{ isLive(run) ? 'Running now' : formatDuration(run.duration_ms) }}
+                  {{ isLive(run) ? 'Выполняется сейчас' : formatDuration(run.duration_ms) }}
                 </span>
               </span>
               <span class="cell-line muted small">{{ timeAgo(run.created_at) }}</span>
@@ -574,8 +574,8 @@ watch(() => props.projectPath, () => load())
 
           <td class="col-pipeline">
             <NuxtLink :to="`/p/${projectPath}/-/pipelines/${run.iid}`" class="cell-link">
-              <span class="cell-line mono number">Pipeline #{{ run.iid }}</span>
-              <span class="cell-line title commit-title" :title="run.title">{{ run.title || 'No commit message' }}</span>
+              <span class="cell-line mono number">Пайплайн #{{ run.iid }}</span>
+              <span class="cell-line title commit-title" :title="run.title">{{ run.title || 'Нет сообщения коммита' }}</span>
               <span class="cell-line meta">
                 <span class="branch">
                   <span class="branch-icon" aria-hidden="true">⑂</span>{{ run.ref }}
@@ -594,7 +594,7 @@ watch(() => props.projectPath, () => load())
                 />
                 <UserAvatar v-else-if="run.author_name" :name="run.author_name" :size="14" />
                 <span v-if="run.jobs" class="muted small">
-                  {{ run.jobs }} job{{ run.jobs === 1 ? '' : 's' }}
+                  {{ run.jobs }} {{ run.jobs === 1 ? 'задача' : 'задач' }}
                 </span>
               </span>
             </NuxtLink>
@@ -617,13 +617,13 @@ watch(() => props.projectPath, () => load())
                 :size="32"
               />
               <span class="by-name">
-                {{ run.triggered_by?.name || run.triggered_by?.username || 'Push' }}
+                {{ run.triggered_by?.name || run.triggered_by?.username || 'Отправка' }}
               </span>
             </NuxtLink>
           </td>
 
           <td class="col-stages" @mouseleave="closeStage">
-            <div v-if="stageMarks(run).length" class="stages" :aria-label="`${stageMarks(run).length} stages`">
+            <div v-if="stageMarks(run).length" class="stages" :aria-label="`${stageMarks(run).length} этапов`">
               <template v-for="(stage, stageIndex) in stageMarks(run)" :key="stage.name">
                 <span v-if="stageIndex > 0" class="stage-arrow" aria-hidden="true">→</span>
                 <button
@@ -661,7 +661,7 @@ watch(() => props.projectPath, () => load())
                    jobs would make the table unreadable; what a mark opens is the
                    names, and a way to run the failed one again. -->
               <div v-if="openedStage(run)" class="stage-pop">
-                <div class="stage-pop-head">Stage: {{ openedStage(run)!.name }}</div>
+                <div class="stage-pop-head">Этап: {{ openedStage(run)!.name }}</div>
                 <div v-for="entry in openedStage(run)!.jobs" :key="entry.iid" class="stage-pop-job">
                   <span class="pop-dot" :class="statusClass[entry.status] ?? 'badge-neutral'" />
                   <NuxtLink
@@ -673,22 +673,22 @@ watch(() => props.projectPath, () => load())
                   <button
                     type="button"
                     class="pop-retry"
-                    :title="`Retry ${entry.name}`"
-                    :aria-label="`Retry ${entry.name}`"
+                    :title="`Повторить ${entry.name}`"
+                    :aria-label="`Повторить ${entry.name}`"
                     :disabled="entry.status === 'running' || entry.status === 'pending'"
                     @click="retry(run, entry)"
                   ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v6h6"/><path d="M21 12a9 9 0 0 0-15-6.7L3 8"/><path d="M21 22v-6h-6"/><path d="M3 12a9 9 0 0 0 15 6.7L21 16"/></svg></button>
                 </div>
               </div>
             </div>
-            <span v-else class="no-stages">No stage details</span>
+            <span v-else class="no-stages">Нет деталей этапа</span>
           </td>
 
           <td class="col-actions">
             <button
               type="button"
               class="pipeline-actions-trigger"
-              :aria-label="`Actions for pipeline #${run.iid}`"
+              :aria-label="`Действия для пайплайна #${run.iid}`"
               :aria-expanded="openActions === run.iid"
               aria-haspopup="menu"
               :disabled="!jobsOf(run).length"
@@ -707,12 +707,12 @@ watch(() => props.projectPath, () => load())
         </tr>
       </tbody>
     </table>
-    <div class="stage-legend" aria-label="Stage status legend">
-      <span><i class="legend-dot legend-success" /> Passed</span>
-      <span><i class="legend-dot legend-running" /> Running</span>
-      <span><i class="legend-dot legend-failed" /> Failed</span>
-      <span><i class="legend-dot legend-pending" /> Waiting</span>
-      <span><i class="legend-dot legend-skipped" /> Skipped</span>
+    <div class="stage-legend" aria-label="Легенда статусов этапов">
+      <span><i class="legend-dot legend-success" /> Пройден</span>
+      <span><i class="legend-dot legend-running" /> Выполняется</span>
+      <span><i class="legend-dot legend-failed" /> Не удалось</span>
+      <span><i class="legend-dot legend-pending" /> Ожидание</span>
+      <span><i class="legend-dot legend-skipped" /> Пропущен</span>
     </div>
     </div>
 
@@ -725,16 +725,16 @@ watch(() => props.projectPath, () => load())
         :disabled="page <= 1"
         @click="remember({ page: page - 1 })"
       >
-        Newer
+        Новее
       </button>
-      <span class="page-indicator">Page <strong>{{ page }}</strong> of {{ pages }}</span>
+      <span class="page-indicator">Страница <strong>{{ page }}</strong> из {{ pages }}</span>
       <button
         class="btn btn-small"
         type="button"
         :disabled="page >= pages"
         @click="remember({ page: page + 1 })"
       >
-        Older
+        Старше
       </button>
     </div>
   
@@ -753,7 +753,7 @@ watch(() => props.projectPath, () => load())
           @click="downloadLogs(pipelines.find(run => run.iid === openActions)!)"
         >
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5v9"/><path d="m6.5 8.5 3.5 3.5 3.5-3.5"/><path d="M3.5 13.5v3h13v-3"/></svg>
-          {{ downloadingLogs === openActions ? 'Preparing logs…' : 'Download logs' }}
+          {{ downloadingLogs === openActions ? 'Подготовка логов…' : 'Скачать лог' }}
         </button>
         <button
           v-if="pipelines.some(run => run.iid === openActions && failedJobs(run).length > 0)"
@@ -762,7 +762,7 @@ watch(() => props.projectPath, () => load())
           @click="retryFailed(pipelines.find(run => run.iid === openActions)!)"
         >
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6.5V3m0 3.5H7"/><path d="M4 6a7 7 0 1 1-1 6"/></svg>
-          Retry failed jobs
+          Перезапустить неудачные задачи
         </button>
         <NuxtLink
           v-if="pipelines.some(run => run.iid === openActions)"
@@ -771,7 +771,7 @@ watch(() => props.projectPath, () => load())
           @click="closeActions"
         >
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 3.5h5.5V9"/><path d="m16 4-7 7"/><path d="M14 11v4.5H4.5V6H9"/></svg>
-          Open pipeline
+          Открыть пайплайн
         </NuxtLink>
       </div>
     </Teleport>

@@ -150,11 +150,11 @@ const rendered = computed(() => {
       <span class="del">−{{ change.deletions }}</span>
     </div>
 
-    <div v-if="change.binary" class="empty">Binary file, no textual changes.</div>
+    <div v-if="change.binary" class="empty">Бинарный файл, текстовых изменений нет.</div>
     <div v-else-if="open && props.viewMode === 'split'" class="diff-body split-body" :class="{ 'wrap-lines': props.wrapLines }">
       <template v-for="(line, index) in rendered" :key="index">
         <div v-if="line.kind === 'hunk'" class="split-hunk">{{ line.text }}</div>
-        <div v-else-if="line.kind === 'skip'" class="split-skip">⋯ {{ line.count }} unchanged lines</div>
+        <div v-else-if="line.kind === 'skip'" class="split-skip">⋯ {{ line.count }} неизменённых строк</div>
         <div v-else class="diff-split-row">
           <div class="diff-side diff-left" :class="line.kind === 'del' ? 'k-del' : line.kind === 'context' ? 'k-context' : ''">
             <span class="ln">{{ line.kind === 'add' ? '' : line.oldNo || '' }}</span>
@@ -171,7 +171,7 @@ const rendered = computed(() => {
       <div v-for="(line, index) in rendered" :key="index" class="diff-line" :class="`k-${line.kind}`">
         <template v-if="line.kind === 'skip'">
           <span class="ln" /><span class="ln" />
-          <span class="lc skip">⋯ {{ line.count }} unchanged lines</span>
+          <span class="lc skip">⋯ {{ line.count }} неизменённых строк</span>
         </template>
         <template v-else>
           <span class="ln">{{ line.oldNo || '' }}</span>

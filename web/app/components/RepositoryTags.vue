@@ -132,14 +132,14 @@ function saidAbout(tag: { message?: string; created_by?: string }) {
  */
 async function remove(name: string) {
   closeMenu()
-  if (!confirm(`Delete tag ${name}?`)) return
+  if (!confirm(`Удалить тег ${name}?`)) return
   pending.value = name
   error.value = ''
   try {
     await api.delete(`/projects/${props.projectId}/repository/tags/${encodeURIComponent(name)}`)
     emit('refs-changed')
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'ошибка запроса'
   } finally {
     pending.value = null
   }
@@ -152,20 +152,20 @@ async function remove(name: string) {
 
     <div>
       <div class="toolbar repository-toolbar repository-page-toolbar">
-        <strong>Tags ({{ allTags.length }})</strong>
+        <strong>Теги ({{ allTags.length }})</strong>
         <div class="spacer" />
         <div class="field" style="max-width: 260px; margin: 0">
-          <input v-model="filter" type="search" placeholder="Filter tags" />
+          <input v-model="filter" type="search" placeholder="Поиск тегов" />
         </div>
       </div>
 
       <div v-if="allTags.length === 0" class="empty">
-        No tags yet. A tag is created from the API; nothing in this interface makes one yet.
+        Тегов пока нет. Тег создаётся через API; в этом интерфейсе такой возможности пока нет.
       </div>
-      <div v-else-if="tags.length === 0" class="empty">No tag matches “{{ filter }}”.</div>
+      <div v-else-if="tags.length === 0" class="empty">Ни один тег не соответствует «{{ filter }}».</div>
       <div v-else class="repository-table-wrap">
         <table class="admin-table repository-flat-table tag-list">
-          <thead><tr><th>Name</th><th>Commit</th><th>Created</th><th class="numeric">Actions</th></tr></thead>
+          <thead><tr><th>Имя</th><th>Коммит</th><th>Создан</th><th class="numeric">Действия</th></tr></thead>
           <tbody>
             <tr v-for="tag in tags" :key="tag.name">
               <td>
@@ -177,7 +177,7 @@ async function remove(name: string) {
               <td class="mono small">{{ tag.target.slice(0, 10) }}</td>
               <td class="muted small">{{ tag.created_at ? timeAgo(tag.created_at) : '—' }}</td>
               <td class="numeric">
-                <button class="row-menu" type="button" aria-haspopup="menu" :aria-expanded="open === tag.name" :aria-label="`Actions for tag ${tag.name}`" @click="showMenu(tag.name, $event)">⋯</button>
+                <button class="row-menu" type="button" aria-haspopup="menu" :aria-expanded="open === tag.name" :aria-label="`Действия для тега ${tag.name}`" @click="showMenu(tag.name, $event)">⋯</button>
               </td>
             </tr>
           </tbody>
@@ -195,7 +195,7 @@ async function remove(name: string) {
           :style="{ top: `${panel.top}px`, left: `${panel.left}px` }"
         >
           <NuxtLink :to="repoViewUrl(projectPath, 'tree', openedTag.name)" @click="closeMenu">
-            Open record
+            Открыть
           </NuxtLink>
           <button
             class="row-menu-danger"
@@ -203,7 +203,7 @@ async function remove(name: string) {
             :disabled="pending === openedTag.name"
             @click="remove(openedTag.name)"
           >
-            {{ pending === openedTag.name ? 'Deleting…' : 'Delete' }}
+            {{ pending === openedTag.name ? 'Удаление…' : 'Удалить' }}
           </button>
         </div>
       </Teleport>

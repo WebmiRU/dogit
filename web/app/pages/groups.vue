@@ -24,7 +24,7 @@ async function createGroup() {
     showForm.value = false
     created.value++
   } catch (caught) {
-    createError.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    createError.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     creating.value = false
   }
@@ -35,37 +35,37 @@ async function createGroup() {
   <div class="project-index">
     <div class="repo-head project-index-head">
       <div class="title">
-        <h1 class="page-title">Groups</h1>
+        <h1 class="page-title">Группы</h1>
       </div>
       <button class="btn btn-primary project-create-button" type="button" @click="showForm = !showForm">
         <span class="project-create-icon" aria-hidden="true">{{ showForm ? '−' : '+' }}</span>
-        {{ showForm ? 'Cancel' : 'New group' }}
+        {{ showForm ? 'Отмена' : 'Новая группа' }}
       </button>
     </div>
 
     <div v-if="showForm" class="card" style="margin-bottom: 20px">
-      <div class="card-header"><strong>New group</strong></div>
+      <div class="card-header"><strong>Новая группа</strong></div>
       <div class="card-body">
         <div v-if="createError" class="alert alert-error">{{ createError }}</div>
         <form @submit.prevent="createGroup">
           <div class="field">
-            <label for="slug">Path</label>
+            <label for="slug">Путь</label>
             <input id="slug" v-model="form.slug" placeholder="platform" required />
           </div>
           <div class="field">
-            <label for="gname">Name</label>
-            <input id="gname" v-model="form.name" placeholder="Platform team" />
+            <label for="gname">Имя</label>
+            <input id="gname" v-model="form.name" placeholder="Команда платформы" />
           </div>
           <button class="btn btn-primary" type="submit" :disabled="creating">
-            {{ creating ? 'Creating…' : 'Create group' }}
+            {{ creating ? 'Создание…' : 'Создать группу' }}
           </button>
         </form>
       </div>
     </div>
 
     <!-- Keyed on the create counter so a new group shows up without a reload. -->
-    <nav class="project-index-tabs" aria-label="Group views">
-      <NuxtLink to="/groups" class="active">All groups</NuxtLink>
+    <nav class="project-index-tabs" aria-label="Режимы просмотра групп">
+      <NuxtLink to="/groups" class="active">Все группы</NuxtLink>
     </nav>
 
     <PlacesTable :key="created" kind="group" :filter-visibility="false" />

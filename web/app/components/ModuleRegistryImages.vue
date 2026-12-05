@@ -74,9 +74,9 @@ const props = defineProps<{ moduleKind: string }>()
 const { add: notify } = useNotifyPool()
 
 const reasonText: Record<string, string> = {
-  no_registry_module: 'No registry module is installed on this instance.',
-  registry_forbidden: 'The registry module has been forbidden by an administrator.',
-  registry_not_published: 'The registry module registered without saying where it can be reached.',
+  no_registry_module: 'В этом экземпляре не установлен модуль реестра.',
+  registry_forbidden: 'Модуль реестра запрещён администратором.',
+  registry_not_published: 'Модуль реестра зарегистрировался, не сказав, где он доступен.',
 }
 
 const groups = ref<CatalogGroup[]>([])
@@ -183,7 +183,7 @@ async function load(quiet = false) {
     }>('/registry/catalog')
 
     if (access.reason) {
-      unavailable.value = reasonText[access.reason] ?? 'The registry is not available.'
+      unavailable.value = reasonText[access.reason] ?? 'Реестр недоступен.'
       groups.value = []
       return
     }
@@ -211,7 +211,7 @@ async function load(quiet = false) {
         })
         if (!response.ok) {
           const detail = await response.json().catch(() => null)
-          throw new Error(detail?.errors?.[0]?.message ?? `the registry answered ${response.status}`)
+          throw new Error(detail?.errors?.[0]?.message ?? `реестр ответил ${response.status}`)
         }
         const result = await response.json()
         for (const repo of (result.repos ?? []) as CatalogRepository[]) {
@@ -223,13 +223,13 @@ async function load(quiet = false) {
     }
 
     if (collected.length === 0 && failed.length > 0) {
-      throw new Error(`the registry could not be reached: ${failed.join(', ')}`)
+      throw new Error(`не удалось связаться с реестром: ${failed.join(', ')}`)
     }
     unreachable.value = failed
     registryNames.value = (access.registries ?? []).map((one) => one.name)
     groups.value = arrange(collected, placement.value)
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the registry could not be reached'
+    error.value = caught instanceof ApiError ? caught.message : 'не удалось связаться с реестром'
   } finally {
     loading.value = false
   }
@@ -253,7 +253,7 @@ function arrange(repos: CatalogRepository[], where: Placement): CatalogGroup[] {
     // A group, or the project itself when it is not in one. An image the core cannot
     // place gets its own bucket rather than being hidden: something is holding disk
     // that nobody claims.
-    const key = groupID ? (where.groupNames[groupID] ?? groupID) : (repo.project || 'unattributed')
+    const key = groupID ? (where.groupNames[groupID] ?? groupID) : (repo.project || 'без группы')
 
     let group = byGroup.get(key)
     if (!group) {
@@ -296,7 +296,7 @@ function arrange(repos: CatalogRepository[], where: Placement): CatalogGroup[] {
 async function removeTag(repo: CatalogRepository, tag: CatalogTag) {
   closeMenu()
   const full = `${repo.repository}:${tag.name}`
-  if (!confirm(`Delete ${full}? Anything built from this tag will have to be built again.`)) return
+  if (!confirm(`Удалить ${full}? Всё, что собрано из этого тега, придётся собрать заново.`)) return
 
   busyTag.value = full
   error.value = ''
@@ -308,7 +308,7 @@ async function removeTag(repo: CatalogRepository, tag: CatalogTag) {
     const registry = (access.registries ?? []).find((one) => one.name === repo.registry)
       ?? access.registries?.[0]
     if (!registry) {
-      throw new Error('this instance has no registry to delete from')
+      throw new Error('в этом экземпляре нет реестра для удаления')
     }
     const response = await fetch(`${registry.address}/packages/delete`, {
       method: 'POST',
@@ -317,12 +317,12 @@ async function removeTag(repo: CatalogRepository, tag: CatalogTag) {
     })
     if (!response.ok) {
       const detail = await response.json().catch(() => null)
-      throw new Error(detail?.errors?.[0]?.message ?? `the registry answered ${response.status}`)
+      throw new Error(detail?.errors?.[0]?.message ?? `реестр ответил ${response.status}`)
     }
-    notify(`${full} deleted`, { type: 'success' })
+    notify(`${full} удалён`, { type: 'success' })
     await load()
   } catch (caught) {
-    const message = caught instanceof Error ? caught.message : 'the deletion failed'
+    const message = caught instanceof Error ? caught.message : 'не удалось удалить'
     error.value = message
     notify(message, { type: 'error', timer: 0 })
   } finally {
@@ -345,7 +345,7 @@ function size(bytes: number): string {
 
 /** When the image says it was built, or plainly that it does not say. */
 function created(tag: CatalogTag): string {
-  if (!tag.created_at) return 'not reported'
+  if (!tag.created_at) return 'не сообщено'
   return new Date(tag.created_at).toLocaleString()
 }
 
@@ -386,9 +386,9 @@ onBeforeUnmount(() => {
   <div>
     <div class="repo-head">
       <div class="title">
-        <h3 class="images-section-title" style="margin: 0">Images</h3>
+        <h3 class="images-section-title" style="margin: 0">Образы</h3>
         <p class="page-subtitle">
-          Everything this registry holds, by the group that owns it.
+          Всё, что хранит этот реестр, по группам-владельцам.
         </p>
       </div>
     </div>
@@ -396,22 +396,22 @@ onBeforeUnmount(() => {
     <div v-if="error" class="alert alert-error">{{ error }}</div>
     <div v-if="unavailable" class="alert alert-warning">{{ unavailable }}</div>
     <div v-else-if="unreachable.length" class="alert alert-warning">
-      Not reachable: {{ unreachable.join(', ') }}. What the other registries hold is below.
+      Недоступно: {{ unreachable.join(', ') }}. Содержимое остальных реестров — ниже.
     </div>
 
-    <div v-if="loading && groups.length === 0" class="spinner">Reading the registry…</div>
+    <div v-if="loading && groups.length === 0" class="spinner">Чтение реестра…</div>
 
     <div v-else-if="!loading && groups.length === 0 && !unavailable" class="card empty">
-      Nothing has been pushed. The first image a pipeline builds will appear here.
+      Ничего не отправлено. Первый образ, собранный конвейером, появится здесь.
     </div>
 
     <div v-else class="images-summary">
-      <span class="badge badge-green">Online</span>
-      <span v-if="registryNames.length > 1">{{ registryNames.length }} registries</span>
-      <span>{{ groups.length }} {{ groups.length === 1 ? 'group' : 'groups' }}</span>
-      <span>{{ images }} {{ images === 1 ? 'image' : 'images' }}</span>
-      <span>{{ repositories }} {{ repositories === 1 ? 'repository' : 'repositories' }}</span>
-      <span>{{ tags }} {{ tags === 1 ? 'tag' : 'tags' }}</span>
+      <span class="badge badge-green">Онлайн</span>
+      <span v-if="registryNames.length > 1">{{ registryNames.length }} реестров</span>
+      <span>{{ groups.length }} {{ groups.length === 1 ? 'группа' : 'групп' }}</span>
+      <span>{{ images }} {{ images === 1 ? 'образ' : 'образов' }}</span>
+      <span>{{ repositories }} {{ repositories === 1 ? 'репозиторий' : 'репозиториев' }}</span>
+      <span>{{ tags }} {{ tags === 1 ? 'тег' : 'тегов' }}</span>
       <strong>{{ size(groups.reduce((sum, group) => sum + group.size, 0)) }}</strong>
     </div>
 
@@ -420,7 +420,7 @@ onBeforeUnmount(() => {
         <span class="images-chevron" :class="{ open: !collapsed[group.label] }">▸</span>
         <span class="group-name">{{ group.label }}</span>
         <span class="muted small">
-          {{ group.projects.length }} {{ group.projects.length === 1 ? 'project' : 'projects' }}
+          {{ group.projects.length }} {{ group.projects.length === 1 ? 'проект' : 'проектов' }}
         </span>
         <div class="spacer" />
         <span class="muted small mono">{{ size(group.size) }}</span>
@@ -434,8 +434,8 @@ onBeforeUnmount(() => {
             </NuxtLink>
             <span class="muted small">
               {{ project.repositories.length }}
-              {{ project.repositories.length === 1 ? 'repository' : 'repositories' }}
-              · {{ project.tags }} {{ project.tags === 1 ? 'tag' : 'tags' }}
+              {{ project.repositories.length === 1 ? 'репозиторий' : 'репозиториев' }}
+              · {{ project.tags }} {{ project.tags === 1 ? 'тег' : 'тегов' }}
             </span>
             <div class="spacer" />
             <span class="muted small mono">{{ size(project.size) }}</span>
@@ -444,12 +444,12 @@ onBeforeUnmount(() => {
           <table v-for="repo in project.repositories" :key="`${repo.registry}/${repo.repository}`" class="admin-table images">
             <thead>
               <tr>
-                <th>Repository</th>
-                <th>Tag</th>
-                <th>Digest</th>
-                <th>Built</th>
-                <th class="numeric">Size</th>
-                <th class="numeric"><span class="visually-hidden">Actions</span></th>
+                <th>Репозиторий</th>
+                <th>Тег</th>
+                <th>Дайджест</th>
+                <th>Собран</th>
+                <th class="numeric">Размер</th>
+                <th class="numeric"><span class="visually-hidden">Действия</span></th>
               </tr>
             </thead>
             <tbody>
@@ -459,7 +459,7 @@ onBeforeUnmount(() => {
                   <span
                     v-if="registryNames.length > 1"
                     class="badge"
-                    :title="`Held by the registry module ${repo.registry}`"
+                    :title="`Хранится модулем реестра ${repo.registry}`"
                   >{{ repo.registry }}</span>
                 </td>
                 <td class="tag">{{ tag.name }}</td>
@@ -472,7 +472,7 @@ onBeforeUnmount(() => {
                     type="button"
                     aria-haspopup="menu"
                     :aria-expanded="isOpen(repo, tag)"
-                    :aria-label="`Actions for ${repo.repository}:${tag.name}`"
+                    :aria-label="`Действия для ${repo.repository}:${tag.name}`"
                     @click="showMenu(repo, tag, $event)"
                   >⋯</button>
                 </td>
@@ -491,7 +491,7 @@ onBeforeUnmount(() => {
         :style="{ top: `${panel.top}px`, left: `${panel.left}px` }"
       >
         <NuxtLink :to="packageTagUrl(openedTag.repo.project, openedTag.repo.repository, openedTag.tag.name)" @click="closeMenu">
-          Open record
+          Открыть запись
         </NuxtLink>
         <button
           class="row-menu-danger"
@@ -499,7 +499,7 @@ onBeforeUnmount(() => {
           :disabled="busyTag === `${openedTag.repo.repository}:${openedTag.tag.name}`"
           @click="removeTag(openedTag.repo, openedTag.tag)"
         >
-          {{ busyTag === `${openedTag.repo.repository}:${openedTag.tag.name}` ? 'Deleting…' : 'Delete' }}
+          {{ busyTag === `${openedTag.repo.repository}:${openedTag.tag.name}` ? 'Удаление…' : 'Удалить' }}
         </button>
       </div>
     </Teleport>

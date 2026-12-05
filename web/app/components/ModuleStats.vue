@@ -79,13 +79,13 @@ function megabytes(value: number) {
 
 <template>
   <div v-if="!stats" class="card empty">
-    This module has not reported anything yet. A module reports what it can see
-    with its heartbeat; one that never has is either old, or not running.
+    Этот модуль ещё ничего не сообщил. Модуль сообщает то, что видит, своим
+    пульсом; модуль, который никогда не сообщал, либо старый, либо не запущен.
   </div>
 
   <div v-else class="stats">
     <div class="stat">
-      <div class="stat-label">Storage</div>
+      <div class="stat-label">Хранилище</div>
       <template v-if="storageFraction !== null">
         <div class="stat-value" :class="`state-${storageState}`">
           {{ percent(storageFraction) }}
@@ -94,58 +94,58 @@ function megabytes(value: number) {
           <div class="bar-fill" :class="`state-${storageState}`" :style="{ width: percent(storageFraction) }" />
         </div>
         <div class="muted small">
-          {{ megabytes(stats.storage_used_bytes!) }} of {{ megabytes(stats.storage_total_bytes!) }}
+          {{ megabytes(stats.storage_used_bytes!) }} из {{ megabytes(stats.storage_total_bytes!) }}
         </div>
       </template>
-      <div v-else class="stat-value muted">not reported</div>
+      <div v-else class="stat-value muted">не сообщается</div>
     </div>
 
     <div class="stat">
-      <div class="stat-label">Process</div>
+      <div class="stat-label">Процесс</div>
       <template v-if="stats.process_cpu_percent !== undefined || stats.process_memory_bytes !== undefined">
         <div class="stat-value">
           {{ stats.process_cpu_percent !== undefined ? `${stats.process_cpu_percent.toFixed(1)}%` : '—' }}
         </div>
         <div class="muted small">
-          {{ stats.process_memory_bytes !== undefined ? `${megabytes(stats.process_memory_bytes)} resident` : 'memory not reported' }}
+          {{ stats.process_memory_bytes !== undefined ? `${megabytes(stats.process_memory_bytes)} резидентной памяти` : 'память не сообщается' }}
         </div>
       </template>
-      <div v-else class="stat-value muted">not reported</div>
+      <div v-else class="stat-value muted">не сообщается</div>
     </div>
 
     <div class="stat">
-      <div class="stat-label">Node</div>
+      <div class="stat-label">Узел</div>
       <template v-if="hostMemoryFraction !== null || stats.host_load1 !== undefined">
         <div v-if="hostMemoryFraction !== null" class="stat-value">
           {{ percent(hostMemoryFraction) }}
         </div>
         <div class="muted small">
           <template v-if="hostMemoryFraction !== null">
-            memory of {{ megabytes(stats.host_memory_total_bytes!) }}
+            память из {{ megabytes(stats.host_memory_total_bytes!) }}
           </template>
           <template v-if="stats.host_load1 !== undefined">
-            · load {{ stats.host_load1.toFixed(2) }}
+            · нагрузка {{ stats.host_load1.toFixed(2) }}
           </template>
         </div>
       </template>
-      <div v-else class="stat-value muted">not reported</div>
+      <div v-else class="stat-value muted">не сообщается</div>
     </div>
 
     <div class="stat">
-      <div class="stat-label">Reported</div>
+      <div class="stat-label">Сообщено</div>
       <div class="stat-value">{{ timeAgo(stats.at) }}</div>
       <div class="muted small">
         <template v-if="stats.uptime_seconds !== undefined">
-          up {{ Math.floor(stats.uptime_seconds / 3600) }}h
+          работает {{ Math.floor(stats.uptime_seconds / 3600) }} ч
         </template>
-        <template v-else>uptime not reported</template>
+        <template v-else>время работы не сообщается</template>
       </div>
     </div>
 
     <!-- The module's own facts: image counts, queue lengths, whatever only it
          knows. The core renders name and value without knowing what they mean. -->
     <div v-if="stats.extra && Object.keys(stats.extra).length" class="stat wide">
-      <div class="stat-label">Also reported</div>
+      <div class="stat-label">Также сообщено</div>
       <div class="extras">
         <span v-for="(value, key) in stats.extra" :key="key" class="badge">
           {{ key }}: {{ value }}
@@ -154,13 +154,13 @@ function megabytes(value: number) {
     </div>
 
     <div v-if="spark" class="stat wide">
-      <div class="stat-label">Storage over the last day</div>
+      <div class="stat-label">Хранилище за последний день</div>
       <svg class="spark" :viewBox="`0 0 ${spark.width} ${spark.height}`" preserveAspectRatio="none">
         <polyline :points="spark.points" fill="none" stroke="currentColor" stroke-width="1.2" vector-effect="non-scaling-stroke" />
       </svg>
       <div class="muted small">
         {{ megabytes(spark.first) }} → {{ megabytes(spark.last) }}
-        <span v-if="spark.grew" class="state-warn">growing</span>
+        <span v-if="spark.grew" class="state-warn">растёт</span>
       </div>
     </div>
   </div>
