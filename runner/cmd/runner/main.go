@@ -594,7 +594,7 @@ func buildImage(ctx context.Context, cfg *config, client *core.Client, job *jobs
 	currentPhase := buildPhase
 	result, err := built.Build(ctx, builder.Request{
 		ContextDir: filepath.Join(jobs.Directory(cfg.workspace, job.ProjectPath), contextDir),
-		Dockerfile: filepath.Join(contextDir, dockerfile),
+		Dockerfile: filepath.ToSlash(filepath.Clean(dockerfile)),
 		Target:     stringOf(build, "target"),
 		Args:       buildArgs(build, claimed.Variables),
 		Image:      image,
