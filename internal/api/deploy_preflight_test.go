@@ -110,3 +110,17 @@ func TestValidateNamedBuildOutputRegistries(t *testing.T) {
 		t.Fatal("different registries were accepted")
 	}
 }
+
+func TestNamedBuildOutputAllowsAutomaticImageAndNoCache(t *testing.T) {
+	files := map[string]struct{}{"backend/Dockerfile": {}}
+	output := pipeline.BuildOutputSpec{Name: "api", Build: map[string]any{
+		"context": "backend", "dockerfile": "Dockerfile", "no_cache": true,
+	}}
+	if err := validateNamedBuildOutput(output, files); err != nil {
+		t.Fatal(err)
+	}
+	output.Build["no_cache"] = "true"
+	if err := validateNamedBuildOutput(output, files); err == nil {
+		t.Fatal("non-boolean no_cache accepted")
+	}
+}
