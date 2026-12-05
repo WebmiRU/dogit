@@ -211,8 +211,11 @@ async function load() {
       : []
     levelRegistry.value = registryText(answer.own?.image_registry)
     inheritedLevelRegistry.value = registryText(answer.inherited?.image_registry)
+    const aboveRows = Array.isArray(answer.inherited?.clusters)
+      ? answer.inherited.clusters as Record<string, unknown>[]
+      : []
     const fromAbove = new Map<string, string>()
-    for (const row of (answer.inherited?.clusters ?? []) as Record<string, unknown>[]) {
+    for (const row of aboveRows) {
       const name = typeof row?.name === 'string' ? row.name.trim() : ''
       const registry = typeof row?.registry === 'string' ? row.registry.trim() : ''
       if (name !== '' && registry !== '') fromAbove.set(name, registry)
@@ -235,14 +238,18 @@ async function load() {
       const legacy = registryOf(row, fromAbove.get(name))
       const fromLevel = registryText(levelRegistry.value || inheritedLevelRegistry.value)
       const registry = answer.deploy_registries?.[name] ?? (fromLevel || legacy)
+      const above = aboveRows.find((candidate) =>
+        (typeof row.dogit_row_id === 'string' && candidate.dogit_row_id === row.dogit_row_id)
+        || (candidate.name === name && candidate.default_namespace === row.default_namespace),
+      )
       seen.push({
         name,
         ours: row.dogit_row_own === true,
         own: { ...row },
         id: typeof row.dogit_row_id === 'string' ? row.dogit_row_id : undefined,
         namespace: typeof row.default_namespace === 'string' ? row.default_namespace : '',
-        inUse: row.enabled !== false,
-        autodeploy: row.auto_deploy !== false,
+        inUse: (row.enabled ?? above?.enabled) !== false,
+        autodeploy: (row.auto_deploy ?? above?.auto_deploy) !== false,
         queued: due.value[name] === true,
         registry,
         registryFromAbove: !!registry && !levelRegistry.value && !!inheritedLevelRegistry.value,
@@ -718,6 +725,12 @@ function own(place: Place): Record<string, unknown> {
   // A name is sent only when this project has one of its own: the name on the page is
   // usually the module's, and writing it here would say this project named this place.
   const row: Record<string, unknown> = {}
+  // Preserve the project's other declared settings when changing/removing a
+  // different place. The server still owns validation and masked secrets.
+  const fields = props.module.manifest.settings.find((spec) => spec.key === 'clusters')?.items?.fields ?? []
+  for (const field of fields) {
+    if (Object.prototype.hasOwnProperty.call(place.own, field.key)) row[field.key] = place.own[field.key]
+  }
   if (typeof place.own.name === 'string' && place.own.name.trim()) row.name = place.own.name
   // The identity goes back with the row: without it the core gives a new one on every
   // save, and a row whose identity changes each time is a row nothing can be recognised as.
