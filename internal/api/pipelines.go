@@ -1030,9 +1030,30 @@ func (s *Server) pushRegistryFor(ctx context.Context, project *models.Project,
 	job *store.Job) (*pushTarget, error) {
 
 	place := strings.TrimSpace(asString(job.Deploy["Target"]))
+	moduleName := strings.TrimSpace(asString(job.Deploy["Module"]))
+	// A build job has no Deploy payload of its own. For a single-target named
+	// pipeline, use its actual deploy job to select the inherited registry.
+	// Keep the existing default behavior for build-only or multi-target runs.
+	if place == "" && job.PipelineID != 0 && asString(job.Build["__dogit_output_name"]) != "" {
+		jobs, err := s.store.Pipelines().JobsOfPipeline(ctx, job.PipelineID)
+		if err != nil {
+			return nil, err
+		}
+		for _, other := range jobs {
+			target := strings.TrimSpace(asString(other.Deploy["Target"]))
+			if target == "" {
+				continue
+			}
+			kind := strings.TrimSpace(asString(other.Deploy["Module"]))
+			if place != "" && (place != target || moduleName != kind) {
+				place, moduleName = "", ""
+				break
+			}
+			place, moduleName = target, kind
+		}
+	}
 	if place != "" {
-		if module, err := s.deployModuleForPlace(ctx, project, place,
-			strings.TrimSpace(asString(job.Deploy["Module"]))); err == nil && module != nil {
+		if module, err := s.deployModuleForPlace(ctx, project, place, moduleName); err == nil && module != nil {
 
 			// A place with no registry of its own pulls from the instance's own registry, which
 			// is the address the image carries rather than a configured one — so there is
