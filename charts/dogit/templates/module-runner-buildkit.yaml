@@ -249,7 +249,7 @@ spec:
             - /certs/tls.crt
             - --tlskey
             - /certs/tls.key
-            {{- if $buildkitConfig }}
+            {{- if or $buildkitConfig $mirrors }}
             - --config
             - /etc/buildkit/buildkitd.toml
             {{- end }}
@@ -273,7 +273,7 @@ spec:
             - name: buildkit-certs
               mountPath: /certs
               readOnly: true
-            {{- if $buildkitConfig }}
+            {{- if or $buildkitConfig $mirrors }}
             - name: buildkit-config
               mountPath: /etc/buildkit
               readOnly: true
@@ -406,7 +406,7 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 1Mi
-        {{- if $buildkitConfig }}
+        {{- if or $buildkitConfig $mirrors }}
         - name: buildkit-config
           configMap:
             name: {{ $name }}-buildkit-config
