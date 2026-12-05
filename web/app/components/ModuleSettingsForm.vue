@@ -1294,6 +1294,17 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
                   placeholder="harbor.example.com, or mirror.example.com"
                   @input="setField(spec, row, field.key, $event)"
                 />
+                <!-- No list at all: the picker fell back to nothing, and the field
+                     would silently disappear. A registry the instance has never heard
+                     of is still a legitimate thing to name, so the box stays. -->
+                <input
+                  v-else-if="registries.length === 0"
+                  :id="`${spec.key}-${index}-${field.key}-address`"
+                  :value="asString(row[field.key])"
+                  :disabled="fieldLocked(spec, row, index, field.key)"
+                  placeholder="harbor.example.com, or mirror.example.com"
+                  @input="setField(spec, row, field.key, $event)"
+                />
               </template>
               <!-- A document, not a word: a kubeconfig pasted into a one-line box
                    loses its newlines and stops being a kubeconfig at all. -->
@@ -1403,6 +1414,13 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
             </select>
             <input
               v-if="plainRegistryTyping(spec)"
+              v-model="values[spec.key] as string"
+              placeholder="harbor.example.com, or mirror.example.com"
+            />
+            <!-- The same fallback as inside a row: no list means no picker, and a
+                 field that vanishes is one that cannot be filled in at all. -->
+            <input
+              v-else-if="registries.length === 0"
               v-model="values[spec.key] as string"
               placeholder="harbor.example.com, or mirror.example.com"
             />
