@@ -149,9 +149,13 @@ const newName = ref('')
 /**
  * The address a row names for its registry, and where it came from.
  *
- * What this project wrote wins over what the level above wrote, and an empty string means
- * nobody wrote anything — which is drawn as "not chosen" rather than as a blank, because a
- * blank reads as a fact about a registry that does not exist.
+ * The registry a place pulls from is decided by the level — the image_registry
+ * setting, inherited from the instance or group down to this project — and the
+ * per-place "registry" field on the row is the older spelling of the same idea,
+ * still read so a level that was never migrated keeps its answer. What this
+ * project wrote wins over what the level above wrote, and an empty string means
+ * nobody wrote anything — which is drawn as "not chosen" rather than as a
+ * blank, because a blank reads as a fact about a registry that does not exist.
  */
 function registryOf(row: Record<string, unknown>, above?: string): string {
   const own = typeof row.registry === 'string' ? row.registry.trim() : ''
