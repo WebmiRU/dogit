@@ -569,58 +569,92 @@ func (r *IntegrationRepo) SetSetting(ctx context.Context, integrationID uuid.UUI
 // entry, the way a module's rows do, and which lists those are is the module's business
 // and not the core's to guess.
 func (r *IntegrationRepo) SettingsFor(ctx context.Context, integrationID uuid.UUID, groupID, projectID *uuid.UUID, specs []models.SettingSpec) (map[string]json.RawMessage, error) {
+	out, _, err := r.SettingsForWithOrigins(ctx, integrationID, groupID, projectID, specs)
+	return out, err
+}
+
+// SettingsForWithOrigins resolves values and the actual scope of scalar decisions.
+// A local selector is evaluated against that scope's raw rows, never against a
+// merged selector from another scope. The same resolver serves modules and UI.
+func (r *IntegrationRepo) SettingsForWithOrigins(ctx context.Context, integrationID uuid.UUID, groupID, projectID *uuid.UUID, specs []models.SettingSpec) (map[string]json.RawMessage, map[string]string, error) {
 	scopes := []struct {
 		scopeType string
 		scopeID   *uuid.UUID
 	}{
 		{ScopeInstance, nil},
-		{"group", groupID},
-		{"project", projectID},
+		{ScopeGroup, groupID},
+		{ScopeProject, projectID},
 	}
-
 	out := map[string]json.RawMessage{}
+	origins := map[string]string{}
 	for _, scope := range scopes {
 		if scope.scopeType != ScopeInstance && scope.scopeID == nil {
 			continue
 		}
-		rows, err := r.s.pool.Query(ctx, `
-			SELECT key, value FROM integration_settings
-			WHERE integration_id = $1 AND scope_type = $2
-			  AND scope_id IS NOT DISTINCT FROM $3`,
-			integrationID, scope.scopeType, scope.scopeID)
+		rows, err := r.SettingsAt(ctx, integrationID, scope.scopeType, scope.scopeID)
 		if err != nil {
-			return nil, fmt.Errorf("read module settings: %w", err)
+			return nil, nil, err
 		}
+		local := make(map[string]json.RawMessage, len(rows))
+		for _, row := range rows {
+			local[row.Key] = stampRowIDs(specs, integrationID, row.Key, row.Value)
+		}
+		applySettingsScope(out, origins, local, scope.scopeType, specs)
+	}
+	return out, origins, nil
+}
 
-		for rows.Next() {
-			var (
-				key   string
-				value json.RawMessage
-			)
-			if err := rows.Scan(&key, &value); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			opened, err := r.open(value)
-			if err != nil {
-				rows.Close()
-				return nil, fmt.Errorf("read module setting %s: %w", key, err)
-			}
-			value = stampRowIDs(specs, integrationID, key, opened)
-			if inherited, ok := out[key]; ok {
-				if merged, ok := mergeEntries(specs, key, inherited, value); ok {
-					out[key] = merged
-					continue
-				}
-			}
-			out[key] = value
+// applySettingsScope applies one level without copying inherited values into storage.
+// A selector is separate from ShowIf, which is purely a presentation rule.
+func applySettingsScope(out map[string]json.RawMessage, origins map[string]string,
+	local map[string]json.RawMessage, scope string, specs []models.SettingSpec) {
+	decisions := make(map[string]json.RawMessage, len(local))
+	for key, value := range local {
+		decisions[key] = value
+	}
+	for _, spec := range specs {
+		condition := spec.ScopeOverride
+		if condition == nil {
+			continue
 		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, err
+		raw, explicit := local[condition.Key]
+		if !explicit {
+			continue
+		}
+		var choice string
+		valid := json.Unmarshal(raw, &choice) == nil
+		own := false
+		for _, option := range condition.In {
+			if valid && choice == option {
+				own = true
+				break
+			}
+		}
+		if !own {
+			delete(decisions, spec.Key)
+			// An explicit inherit decision without a parent value is an
+			// unresolved value, not permission to use a dormant local value.
+			if _, found := out[spec.Key]; !found {
+				out[spec.Key] = json.RawMessage("null")
+			}
+			continue
+		}
+		if _, found := decisions[spec.Key]; !found {
+			// Explicit own without a value must not fall through to a parent.
+			decisions[spec.Key] = json.RawMessage("null")
 		}
 	}
-	return out, nil
+	for key, value := range decisions {
+		if inherited, ok := out[key]; ok {
+			if merged, ok := mergeEntries(specs, key, inherited, value); ok {
+				out[key] = merged
+				delete(origins, key) // list entries can have different origins
+				continue
+			}
+		}
+		out[key] = value
+		origins[key] = scope
+	}
 }
 
 // mergeEntries merges a lower scope's list over an inherited one, entry by entry, and

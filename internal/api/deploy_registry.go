@@ -406,72 +406,22 @@ func (s *Server) placesRegistryAt(ctx context.Context, module *models.Integratio
 	if strings.TrimSpace(place) == "" || module == nil {
 		return ""
 	}
-	type scope struct {
-		name string
-		id   *uuid.UUID
-	}
-	scopes := []scope{
-		{store.ScopeProject, projectID},
-		{store.ScopeGroup, groupID},
-		{store.ScopeInstance, nil},
-	}
-	fallbackGroup, fallbackProject := groupID, projectID
-	for _, level := range scopes {
-		if level.name != store.ScopeInstance && level.id == nil {
-			continue
-		}
-		rows, err := s.store.Integrations().SettingsAt(ctx, module.ID, level.name, level.id)
-		if err != nil {
-			if log != nil {
-				log("  registry:   the level's registry could not be read (%v)\n", err)
-			}
-			return ""
-		}
-		var source, address string
-		for _, row := range rows {
-			switch row.Key {
-			case "registry_source":
-				if err := json.Unmarshal(row.Value, &source); err != nil {
-					return ""
-				}
-			case levelRegistrySetting:
-				if err := json.Unmarshal(row.Value, &address); err != nil {
-					return ""
-				}
-			}
-		}
-		switch source {
-		case "own":
-			return registryAddressOf(address)
-		case "group":
-			// Inheriting from above must not revive the address or legacy
-			// per-place settings left behind at this scope.
-			switch level.name {
-			case store.ScopeProject:
-				fallbackProject = nil
-			case store.ScopeGroup:
-				fallbackGroup, fallbackProject = nil, nil
-			case store.ScopeInstance:
-				return ""
-			}
-		case "":
-			// Compatibility with addresses written before registry_source
-			// and legacy place settings that have not been migrated.
-			if address := registryAddressOf(address); address != "" {
-				return address
-			}
-		default:
-			return ""
-		}
-	}
-
 	settings, err := s.store.Integrations().SettingsFor(ctx, module.ID,
-		fallbackGroup, fallbackProject, module.Capabilities.Settings)
+		groupID, projectID, module.Capabilities.Settings)
 	if err != nil {
 		if log != nil {
-			log("  registry:   the place's registry could not be read (%v)\n", err)
+			log("  registry:   the registry could not be read (%v)\n", err)
 		}
 		return ""
+	}
+	// The core resolves the scalar, including an explicit empty override.
+	// Only untouched pre-migration configurations may use the old per-place field.
+	if raw, exists := settings[levelRegistrySetting]; exists {
+		var address string
+		if err := json.Unmarshal(raw, &address); err != nil {
+			return ""
+		}
+		return registryAddressOf(address)
 	}
 
 	raw, ok := settings["clusters"]
