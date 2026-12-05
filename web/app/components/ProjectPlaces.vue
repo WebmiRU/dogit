@@ -202,6 +202,7 @@ async function load() {
     const answer = await api.get<{
       own?: Record<string, unknown>
       inherited?: Record<string, unknown>
+      deploy_registries?: Record<string, string>
     }>(
       `/modules/${props.module.id}/settings?scope=project&projectID=${encodeURIComponent(props.projectId)}`,
     )
@@ -233,7 +234,7 @@ async function load() {
       // project that has not decided. Read in that order, the way the core does.
       const legacy = registryOf(row, fromAbove.get(name))
       const fromLevel = registryText(levelRegistry.value || inheritedLevelRegistry.value)
-      const registry = legacy || fromLevel
+      const registry = answer.deploy_registries?.[name] ?? (fromLevel || legacy)
       seen.push({
         name,
         ours: row.dogit_row_own === true,
@@ -244,7 +245,7 @@ async function load() {
         autodeploy: row.auto_deploy !== false,
         queued: due.value[name] === true,
         registry,
-        registryFromAbove: !legacy && !levelRegistry.value && !!fromLevel,
+        registryFromAbove: !!registry && !levelRegistry.value && !!inheritedLevelRegistry.value,
       })
     }
     places.value = seen
@@ -736,14 +737,22 @@ function own(place: Place): Record<string, unknown> {
  * you do is something you can see happen.
  */
 async function removePlace(place: Place) {
-  if (!place.ours || saving.value || !props.canManage) return
+  if (saving.value || !props.canManage || place.queued || isPlaceWorking(place.name) || isPlacePreparing(place.name)) return
+  if (!place.ours && !place.inUse) return
+  const message = place.ours
+    ? `Remove ${place.name} from this project? Deployment history and running resources will be kept.`
+    : `Exclude inherited place ${place.name} from this project? Other projects and running resources will be kept. You can enable it again.`
+  if (!window.confirm(message)) return
   const before = places.value
   saving.value = place.name
   error.value = ''
   try {
-    await save(before.filter((one) => one !== place))
-    notify(`${place.name} is no longer a place of this project`, { type: 'success', timer: 5 })
+    const next = place.ours
+      ? before.filter((one) => one !== place)
+      : before.map((one) => one === place ? { ...one, inUse: false } : one)
+    await save(next)
     await load()
+    notify(place.ours ? `${place.name} was removed from this project` : `${place.name} was disabled for this project`, { type: 'success', timer: 5 })
   } catch (caught) {
     places.value = before
     error.value = caught instanceof ApiError ? caught.message : 'the request failed'
@@ -911,7 +920,7 @@ watchEvents({
             class="muted small place-registry mono"
             :class="{ unchosen: !place.registry }"
           >
-            registry: {{ place.registry || 'not chosen' }}
+            registry: {{ place.registry || 'not chosen — deploy blocked' }}
             <span v-if="place.registryFromAbove" class="place-registry-from">(decided above)</span>
           </span>
         </span>
@@ -971,13 +980,14 @@ watchEvents({
              say about it, and a Remove on it would promise a deletion that cannot
              happen. -->
         <button
-          v-if="place.ours && props.canManage"
+          v-if="props.canManage && (place.ours || place.inUse)"
           class="link-button place-remove"
           type="button"
-          :disabled="saving === place.name"
-          @click.stop="removePlace(place)"
+          :disabled="!!saving || place.queued || isPlaceWorking(place.name) || isPlacePreparing(place.name)"
+          :title="place.ours ? 'Remove this project-owned place' : 'Disable this inherited place for this project only'"
+          @click.stop.prevent="removePlace(place)"
         >
-          Remove
+          {{ place.ours ? 'Remove' : 'Exclude' }}
         </button>
 
         <!-- What is running here right now, how the last deployment went, and one dot. The
@@ -1014,7 +1024,7 @@ watchEvents({
           <!-- Said before the last run rather than instead of it: both are true, and the
                order is what keeps them from being read as one. -->
           <span v-if="place.queued && !isPlaceWorking(place.name)" class="muted small place-queued">waiting its turn</span>
-          <span v-if="ranAt(place)" class="muted small place-ran">{{ ranAt(place) }}</span>
+          <span v-if="ranAt(place)" class="muted small place-ran">last deploy: {{ ranAt(place) }}</span>
           <span
             class="place-state"
             :class="stateTone(place).tone"
