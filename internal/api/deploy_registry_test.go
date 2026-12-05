@@ -379,8 +379,11 @@ func newPlaceRegistryFixture(t *testing.T) *placeRegistryFixture {
 	deployer, err := st.Integrations().Register(t.Context(), "deploy:kubernetes",
 		dbtest.Unique("deploy"), "http://module-deploy:8094",
 		models.Manifest{
-			Settings: []models.SettingSpec{{
-				Key: "clusters", Label: "Clusters", Type: "list",
+			Settings: []models.SettingSpec{
+				{Key: "registry_source", Type: "enum", Options: []string{"group", "own"}, Inheritable: true},
+				{Key: levelRegistrySetting, Type: "registry", Inheritable: true,
+					ScopeOverride: &models.SettingCondition{Key: "registry_source", In: []string{"own"}}},
+				{Key: "clusters", Label: "Clusters", Type: "list",
 				Items: &models.SettingItems{
 					Identify: []string{"name"},
 					Fields: []models.SettingSpec{
