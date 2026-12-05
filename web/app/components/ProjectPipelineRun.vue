@@ -565,7 +565,7 @@ watch(() => props.runIid, async () => {
 
       <div v-if="error" class="alert alert-error pipeline-run-error">{{ error }}</div>
       <div v-if="pending && !running" class="alert alert-info pipeline-run-notice">
-        Waiting for a runner to take this pipeline. →        Ожидание, когда раннер возьмёт этот пайплайн.
+        Ожидание, когда раннер возьмёт этот пайплайн.
       </div>
 
       <nav class="p2-content-tabs" aria-label="Pipeline tabs" role="tablist">
