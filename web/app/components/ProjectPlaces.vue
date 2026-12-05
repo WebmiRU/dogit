@@ -166,6 +166,24 @@ function registryOf(row: Record<string, unknown>, above?: string): string {
 /** What each row's two switches said when it was loaded, so a row knows whether it has changed. */
 const loaded = ref<Record<string, { inUse: boolean; autodeploy: boolean }>>({})
 
+/**
+ * Where this level's places pull from, and where the level above pulls from.
+ *
+ * The registry a place deploys from is a decision of the level rather than of
+ * the row: image_registry on the module's settings, inherited instance → group
+ * → project. A place that says nothing about a registry can still be a place
+ * that deploys perfectly well, because the level above said which registry
+ * every place of that level uses. Without these the card would read "not
+ * chosen" about a deployment that is not refused at all.
+ */
+const levelRegistry = ref('')
+const inheritedLevelRegistry = ref('')
+
+/** A settings value read as a trimmed address, or nothing when it is not one. */
+function registryText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
 async function load() {
   // Only the first load blanks the page. A save is followed by a re-read, and a page that
   // goes back to "Loading…" in between takes the place somebody is standing in — the
@@ -190,6 +208,8 @@ async function load() {
     const rows = Array.isArray(answer.own?.clusters)
       ? (answer.own!.clusters as Record<string, unknown>[])
       : []
+    levelRegistry.value = registryText(answer.own?.image_registry)
+    inheritedLevelRegistry.value = registryText(answer.inherited?.image_registry)
     const fromAbove = new Map<string, string>()
     for (const row of (answer.inherited?.clusters ?? []) as Record<string, unknown>[]) {
       const name = typeof row?.name === 'string' ? row.name.trim() : ''
