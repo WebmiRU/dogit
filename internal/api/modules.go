@@ -1085,7 +1085,7 @@ func (s *Server) handleGetModuleSettings(w http.ResponseWriter, r *http.Request)
 		inheritedGroup, inheritedProject = nil, nil
 		noLevelsAbove = true
 	}
-	effective, err := s.store.Integrations().SettingsFor(r.Context(), integration.ID, groupID, projectID, integration.Capabilities.Settings)
+	effective, origins, err := s.store.Integrations().SettingsForWithOrigins(r.Context(), integration.ID, groupID, projectID, integration.Capabilities.Settings)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -1128,7 +1128,29 @@ func (s *Server) handleGetModuleSettings(w http.ResponseWriter, r *http.Request)
 	// A row's name still comes, because a row has to be nameable to be shown as
 	// inherited — that is what says "this exists, and it is not yours to change". Every
 	// other field of an inherited row is left out, and the page shows it empty.
-	own := s.ownSettings(effective, inherited, integration.Capabilities.Settings)
+	own := s.ownSettingsAt(effective, inherited, at, integration.Capabilities.Settings)
+
+	// A resolved value is safe to show below its owner only if the schema
+	// explicitly publishes it. Origins describe scalar decisions, not guesses
+	// based on whether two values happen to be equal.
+	resolved := inheritedSettings(effective, integration.Capabilities.Settings)
+	publicOrigins := map[string]string{}
+	for key := range resolved {
+		if origin, ok := origins[key]; ok {
+			publicOrigins[key] = origin
+		}
+	}
+	// The local raw rows must not bypass the same redaction used for "own".
+	for i := range at {
+		row := &at[i]
+		masked := redactSettings(map[string]json.RawMessage{row.Key: row.Value}, declared, func(key string) (models.SettingSpec, bool) {
+			spec, ok := specs[key]
+			return spec, ok
+		})
+		if raw, err := json.Marshal(masked[row.Key]); err == nil {
+			row.Value = raw
+		}
+	}
 
 	// The deploy page must show the exact registry the deployment would use,
 	// not reconstruct inheritance or the legacy fallback in the browser.
@@ -1149,6 +1171,8 @@ func (s *Server) handleGetModuleSettings(w http.ResponseWriter, r *http.Request)
 
 	s.writeJSON(w, r, http.StatusOK, map[string]any{
 		"deploy_registries": deployRegistries,
+		"resolved": resolved,
+		"origins": publicOrigins,
 		"scope":    scopeType,
 		"settings": at,
 		"own": redactSettings(own, declared, func(key string) (models.SettingSpec, bool) {
@@ -1249,6 +1273,31 @@ func inheritedSettings(inherited map[string]json.RawMessage,
 // A field is left out rather than blanked when the two agree, because a page cannot tell
 // a field it was given from a field it was sent, and one that looks written but is not
 // is a value somebody will save back unchanged.
+// ownSettingsAt keeps the sparse list view but determines scalar ownership from
+// persisted rows. An explicit local choice equal to its parent is still local.
+// Dormant values are kept here so switching a selector back to own restores them.
+func (s *Server) ownSettingsAt(effective, inherited map[string]json.RawMessage,
+	at []models.IntegrationSetting, specs []models.SettingSpec) map[string]json.RawMessage {
+	out := s.ownSettings(effective, inherited, specs)
+	named := map[string]bool{}
+	for _, spec := range specs {
+		if spec.Items != nil && len(spec.Items.Identify) > 0 {
+			named[spec.Key] = true
+		}
+	}
+	for key := range out {
+		if !named[key] {
+			delete(out, key)
+		}
+	}
+	for _, row := range at {
+		if !named[row.Key] {
+			out[row.Key] = row.Value
+		}
+	}
+	return out
+}
+
 func (s *Server) ownSettings(effective, inherited map[string]json.RawMessage,
 	specs []models.SettingSpec) map[string]json.RawMessage {
 
