@@ -111,12 +111,18 @@ func isKubernetesDeployModule(module string) bool {
 func validateNamedBuildOutputRegistries(outputs []pipeline.BuildOutputSpec) error {
 	firstName := ""
 	firstHost := ""
+	seen := map[string]string{}
 	for _, output := range outputs {
 		image, ok := output.Build["image"].(string)
 		if !ok || strings.ContainsAny(image, "$") {
 			continue
 		}
-		host := imageHost(strings.TrimSpace(image))
+		image = strings.TrimSpace(image)
+		if earlier, exists := seen[image]; exists {
+			return fmt.Errorf("named build outputs %q and %q use the same image %q", earlier, output.Name, image)
+		}
+		seen[image] = output.Name
+		host := imageHost(image)
 		if firstName == "" {
 			firstName, firstHost = output.Name, host
 			continue
@@ -159,6 +165,11 @@ func validateNamedBuildOutput(output pipeline.BuildOutputSpec, files map[string]
 	if value, exists := output.Build["image"]; exists {
 		if image, ok := value.(string); !ok || strings.TrimSpace(image) == "" {
 			return fmt.Errorf("stages.build.%s.image must be a non-empty string", output.Name)
+		}
+	}
+	if _, explicit := output.Build["image"]; !explicit {
+		if !validImageComponent(strings.ToLower(strings.ReplaceAll(output.Name, "_", "-"))) {
+			return fmt.Errorf("stages.build.%s needs a valid Docker repository component or an explicit image", output.Name)
 		}
 	}
 	if value, exists := output.Build["no_cache"]; exists {
