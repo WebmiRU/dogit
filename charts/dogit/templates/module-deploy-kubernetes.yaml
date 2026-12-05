@@ -30,8 +30,15 @@ rules:
     resources: ["secrets", "services"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: [""]
-    resources: ["pods", "pods/log", "configmaps", "namespaces", "events"]
+    resources: ["pods", "pods/log", "namespaces", "events"]
     verbs: ["get", "list", "watch"]
+  # ConfigMaps carry the manifests' own configuration — an nginx.conf, a
+  # config file a workload mounts — so applying a manifest set may as well
+  # patch an existing one as read it. Listed with the write verbs and not
+  # with pods and namespaces, which the module only ever reads.
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: ["networking.k8s.io"]
     resources: ["ingresses"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]

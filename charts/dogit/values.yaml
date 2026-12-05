@@ -166,6 +166,14 @@ modules:
       # or http address without this, so a push "fails" with a TLS handshake
       # error that reads like a certificate problem.
       insecureRegistries: []
+      # Mirrors for registries whose upstream is unreachable or throttled from
+      # this network, keyed by the registry the image names and holding the
+      # hosts buildkitd should try instead. Same idea as the containerd
+      # registries.yaml mirrors: a base image pulled as golang:1.23-alpine
+      # reaches docker.io, and docker.io from some networks answers anonymous
+      # pulls with "unauthorized: invalid login or password" — which reads
+      # like a credential bug and is the network's business instead.
+      mirrors: {}
       resources:
         requests:
           cpu: 250m

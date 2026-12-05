@@ -59,7 +59,8 @@ spec:
   {{- with .Values.modules.runner.persistence.storageClassName }}
   storageClassName: {{ . | quote }}
   {{- end }}
-{{- if $buildkitConfig }}
+{{- $mirrors := .Values.modules.runner.buildkit.mirrors -}}
+{{- if or $buildkitConfig $mirrors }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -79,6 +80,14 @@ data:
     [registry."{{ . }}"]
       http = true
       insecure = true
+    {{- end }}
+    # Mirrors tried before the registry an image is named under, so a base
+    # image can be pulled where its own registry won't answer this network.
+    # Pulled by the same name from the first mirror that has it: mirrors do
+    # not rename anything, and a tag on a mirror is the tag on the registry.
+    {{- range $registry, $hosts := $mirrors }}
+    [registry."{{ $registry }}"]
+      mirrors = [{{ range $i, $host := $hosts }}{{ if $i }}, {{ end }}"{{ $host }}"{{ end }}]
     {{- end }}
 {{- end }}
 ---
@@ -102,6 +111,13 @@ spec:
       labels:
         {{- include "dogit.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: module-runner-buildkit
+      # buildkitd reads its registry configuration once, at startup: a config
+      # change that does not restart the pod is a change nothing applies, and
+      # the next build fails exactly as the one before it.
+      {{- if or $buildkitConfig $mirrors }}
+      annotations:
+        checksum/buildkit-config: {{ dict "insecure" $buildkitConfig "mirrors" $mirrors | toJson | sha256sum | quote }}
+      {{- end }}
     spec:
       # Neither the runner nor BuildKit calls the Kubernetes API.
       automountServiceAccountToken: false
