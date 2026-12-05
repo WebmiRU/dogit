@@ -57,6 +57,8 @@ def main():
     parser.add_argument("--no-wait", action="store_true", help="Start and print URL without waiting.")
     parser.add_argument("--allow-build-only", action="store_true", help="Allow success without a completed deploy job.")
     args = parser.parse_args()
+    if args.timeout <= 0:
+        parser.error("--timeout must be positive.")
     base = args.url.rstrip("/")
     parsed = urlsplit(base)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
@@ -80,7 +82,9 @@ def main():
     project = request("GET", "/projects/" + quote(project_ref, safe=""))["project"]
     project_id = quote(str(project["id"]), safe="")
     project_path = project.get("path") or project_ref
-    ref = args.ref or git("branch", "--show-current") or project.get("default_branch") or "main"
+    origin_project = project_from_origin(git("remote", "get-url", "origin"), parsed.hostname)
+    local_branch = git("branch", "--show-current") if origin_project == project_path else ""
+    ref = args.ref or local_branch or project.get("default_branch") or "main"
     route = "/projects/" + project_id + "/pipelines"
     print("Triggering", project_path, "ref", ref, "(server commit, not local changes)", flush=True)
     pipeline = request("POST", route, {"ref": ref})["pipeline"]
