@@ -2,7 +2,7 @@
 {{- $name := printf "%s-module-runner" (include "dogit.fullname" .) | trunc 54 | trimSuffix "-" -}}
 {{- $stateName := printf "%s-state" $name | trunc 63 | trimSuffix "-" -}}
 {{- $secretName := default (printf "%s-certs" $name) .Values.modules.runner.tls.existingSecret -}}
-{{- $buildkitConfig := .Values.modules.runner.buildkit.insecureRegistries -}}
+{{- $buildkitConfig := .Values.modules.runner.buildkit.insecureRegistries | default list -}}
 {{- if not .Values.modules.runner.tls.existingSecret }}
 {{- $existing := lookup "v1" "Secret" .Release.Namespace $secretName }}
 {{- if $existing }}
@@ -59,7 +59,7 @@ spec:
   {{- with .Values.modules.runner.persistence.storageClassName }}
   storageClassName: {{ . | quote }}
   {{- end }}
-{{- $mirrors := .Values.modules.runner.buildkit.mirrors -}}
+{{- $mirrors := .Values.modules.runner.buildkit.mirrors | default dict -}}
 {{- if or $buildkitConfig $mirrors }}
 ---
 apiVersion: v1
@@ -76,18 +76,22 @@ data:
     # and an in-cluster registry module serving plain HTTP fails at push time
     # with a handshake error. "http" is what allows plain HTTP at all;
     # "insecure" additionally skips certificate verification.
+    {{- $hosts := list }}
     {{- range $buildkitConfig }}
-    [registry."{{ . }}"]
+    {{- $hosts = append $hosts . }}
+    {{- end }}
+    {{- range $registry, $_ := $mirrors }}
+    {{- $hosts = append $hosts $registry }}
+    {{- end }}
+    {{- range $registry := uniq $hosts }}
+    [registry.{{ $registry | quote }}]
+    {{- if has $registry $buildkitConfig }}
       http = true
       insecure = true
     {{- end }}
-    # Mirrors tried before the registry an image is named under, so a base
-    # image can be pulled where its own registry won't answer this network.
-    # Pulled by the same name from the first mirror that has it: mirrors do
-    # not rename anything, and a tag on a mirror is the tag on the registry.
-    {{- range $registry, $hosts := $mirrors }}
-    [registry."{{ $registry }}"]
-      mirrors = [{{ range $i, $host := $hosts }}{{ if $i }}, {{ end }}"{{ $host }}"{{ end }}]
+    {{- with index $mirrors $registry }}
+      mirrors = {{ . | toJson }}
+    {{- end }}
     {{- end }}
 {{- end }}
 ---
