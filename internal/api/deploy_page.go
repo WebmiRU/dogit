@@ -532,7 +532,7 @@ func (s *Server) handleRevertDeployment(w http.ResponseWriter, r *http.Request) 
 	// A rollback mutates the same namespace as an ordinary deploy, so it takes the same
 	// physical lock. Do not guess at the target when its kubeconfig or namespace is missing.
 	identity, identityErr := physicalDeployIdentity(
-		s.placeRows(r.Context(), project, module), request.Cluster, request.Namespace)
+		s.placeRows(r.Context(), project, module), request.Cluster, request.Namespace, module.Endpoint)
 	if identityErr != nil {
 		s.writeError(w, r, errBadRequest(
 			"cannot safely identify the rollback destination: "+identityErr.Error()))

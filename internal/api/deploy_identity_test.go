@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -30,15 +31,15 @@ func TestPhysicalDeployIdentityJoinsAliasesForTheSameKubernetesNamespace(t *test
 		identityRow(t, "prod-alias", "web", "context-b", "https://kube.example.test"),
 		identityRow(t, "prod-other-namespace", "jobs", "context-c", "https://kube.example.test:6443"),
 	}
-	first, err := physicalDeployIdentity(rows, "production", "web")
+	first, err := physicalDeployIdentity(rows, "production", "web", "http://deploy.test")
 	if err != nil {
 		t.Fatalf("resolve first destination: %v", err)
 	}
-	alias, err := physicalDeployIdentity(rows, "prod-alias", "web")
+	alias, err := physicalDeployIdentity(rows, "prod-alias", "web", "http://deploy.test")
 	if err != nil {
 		t.Fatalf("resolve alias destination: %v", err)
 	}
-	otherNamespace, err := physicalDeployIdentity(rows, "prod-other-namespace", "jobs")
+	otherNamespace, err := physicalDeployIdentity(rows, "prod-other-namespace", "jobs", "http://deploy.test")
 	if err != nil {
 		t.Fatalf("resolve another namespace: %v", err)
 	}
@@ -61,11 +62,39 @@ func TestPhysicalDeployIdentityRefusesMissingOrUnparseableKubeconfig(t *testing.
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := physicalDeployIdentity([]map[string]json.RawMessage{tc.row}, "prod", "web")
+			_, err := physicalDeployIdentity([]map[string]json.RawMessage{tc.row}, "prod", "web", "http://deploy.test")
 			if err == nil {
 				t.Fatal("a destination without a resolvable API server received a lock identity")
 			}
 		})
+	}
+}
+
+func TestPhysicalDeployIdentityUsesTheModuleForInClusterRows(t *testing.T) {
+	// A row with in_cluster set has no kubeconfig to read, and must not be
+	// refused: the module's own endpoint is the address of a pod in that
+	// cluster, so it stands in for the API server. Two namespaces still have
+	// to take two locks.
+	row := func(namespace string) map[string]json.RawMessage {
+		return map[string]json.RawMessage{
+			"name":              json.RawMessage(`"k3s"`),
+			"in_cluster":        json.RawMessage(`true`),
+			"default_namespace": json.RawMessage(`"` + namespace + `"`),
+		}
+	}
+	web, err := physicalDeployIdentity([]map[string]json.RawMessage{row("web")}, "k3s", "web", "http://deploy.test")
+	if err != nil {
+		t.Fatalf("resolve an in-cluster row: %v", err)
+	}
+	jobs, err := physicalDeployIdentity([]map[string]json.RawMessage{row("jobs")}, "k3s", "jobs", "http://deploy.test")
+	if err != nil {
+		t.Fatalf("resolve an in-cluster row in another namespace: %v", err)
+	}
+	if web == jobs {
+		t.Errorf("in-cluster rows in two namespaces shared one lock: %q", web)
+	}
+	if !strings.HasPrefix(web, "k8s:") {
+		t.Errorf("an in-cluster identity is not a k8s identity: %q", web)
 	}
 }
 
@@ -75,7 +104,7 @@ func TestPhysicalDeployIdentitiesIncludesEveryFanOutNamespace(t *testing.T) {
 		identityRow(t, "fanout", "jobs", "jobs-context", "https://jobs-kube.example.test:6443"),
 		identityRow(t, "fanout", "web", "web-context-copy", "https://web-kube.example.test:6443/"),
 	}
-	identities, namespaces, err := physicalDeployIdentities(rows, "fanout")
+	identities, namespaces, err := physicalDeployIdentities(rows, "fanout", "http://deploy.test")
 	if err != nil {
 		t.Fatalf("resolve fan-out targets: %v", err)
 	}

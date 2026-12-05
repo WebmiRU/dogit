@@ -54,12 +54,37 @@ func rowString(row map[string]json.RawMessage, key string) (string, bool, error)
 	return strings.TrimSpace(value), true, nil
 }
 
+// rowBool reads one row's boolean. A value that is not a boolean is false
+// rather than an error, because the module's own reader treats every shape
+// it does not recognise as "off" for the same reason.
+func rowBool(row map[string]json.RawMessage, key string) bool {
+	raw, ok := row[key]
+	if !ok {
+		return false
+	}
+	var value bool
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return false
+	}
+	return value
+}
+
 // identityForPlaceRow resolves the API server in one module row and combines it with the
 // namespace that the deployment module will actually use. No credential material is part of
 // the key: different kubeconfigs for one API endpoint still have to share an exclusive lock.
-func identityForPlaceRow(row map[string]json.RawMessage, target, namespace string) (string, error) {
+func identityForPlaceRow(row map[string]json.RawMessage, target, namespace, moduleEndpoint string) (string, error) {
 	if strings.TrimSpace(namespace) == "" {
 		return "", fmt.Errorf("the namespace for target %q is empty; refusing to deploy without a lock", target)
+	}
+
+	// A row that names the cluster the module itself runs in has no kubeconfig to
+	// read an API server out of, and needs none: the module's endpoint is the
+	// address of a pod in that cluster, and anything that can reach it is in it.
+	// The lock is per cluster-and-namespace, so the endpoint stands for the
+	// cluster the same way a parsed server URL would.
+	if rowBool(row, "in_cluster") {
+		sum := sha256.Sum256([]byte("in-cluster:" + strings.TrimSpace(moduleEndpoint) + "\x00" + strings.TrimSpace(namespace)))
+		return "k8s:" + hex.EncodeToString(sum[:]), nil
 	}
 
 	kubeconfig, _, err := rowString(row, "kubeconfig")
@@ -140,7 +165,7 @@ func identityForPlaceRow(row map[string]json.RawMessage, target, namespace strin
 // physicalDeployIdentities resolves every namespace a named target can fan out to. The
 // Kubernetes deploy module permits multiple rows with one target name and deploys to all of
 // them; returning only the first would leave the other namespaces unprotected.
-func physicalDeployIdentities(rows []map[string]json.RawMessage, target string) (
+func physicalDeployIdentities(rows []map[string]json.RawMessage, target, moduleEndpoint string) (
 	identities []string, namespaces []string, err error,
 ) {
 	for _, row := range rows {
@@ -158,7 +183,7 @@ func physicalDeployIdentities(rows []map[string]json.RawMessage, target string) 
 		if namespace == "" {
 			return nil, nil, fmt.Errorf("target %q has no default_namespace; refusing to guess the namespace for its lock", target)
 		}
-		identity, err := identityForPlaceRow(row, target, namespace)
+		identity, err := identityForPlaceRow(row, target, namespace, moduleEndpoint)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -177,7 +202,7 @@ func physicalDeployIdentities(rows []map[string]json.RawMessage, target string) 
 // physicalDeployIdentity resolves one rollback destination. The module picks the first active
 // row with this name, so the core does the same rather than guessing from a different alias row.
 // The requested namespace is explicit in a rollback record and may differ from the row default.
-func physicalDeployIdentity(rows []map[string]json.RawMessage, target, namespace string) (string, error) {
+func physicalDeployIdentity(rows []map[string]json.RawMessage, target, namespace, moduleEndpoint string) (string, error) {
 	for _, row := range rows {
 		name, exists, err := rowString(row, "name")
 		if err != nil {
@@ -196,7 +221,7 @@ func physicalDeployIdentity(rows []map[string]json.RawMessage, target, namespace
 				continue
 			}
 		}
-		return identityForPlaceRow(row, target, namespace)
+		return identityForPlaceRow(row, target, namespace, moduleEndpoint)
 	}
 	return "", fmt.Errorf("target %q has no active physical destination; refusing to rollback without a lock", target)
 }

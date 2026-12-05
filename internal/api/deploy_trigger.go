@@ -418,7 +418,7 @@ func (s *Server) deployPlaceOf(ctx context.Context, project *models.Project,
 	}
 
 	rows := s.placeRows(ctx, project, module)
-	identities, namespaces, err := physicalDeployIdentities(rows, target)
+	identities, namespaces, err := physicalDeployIdentities(rows, target, module.Endpoint)
 	if err != nil {
 		return place, true, err
 	}
