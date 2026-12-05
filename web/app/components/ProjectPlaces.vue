@@ -966,6 +966,20 @@ watchEvents({
           </label>
         </span>
 
+        <!-- A place this project added is this project's to remove. An inherited
+             place is not: the switch beside it is the whole of what this level may
+             say about it, and a Remove on it would promise a deletion that cannot
+             happen. -->
+        <button
+          v-if="place.ours && props.canManage"
+          class="link-button place-remove"
+          type="button"
+          :disabled="saving === place.name"
+          @click.stop="removePlace(place)"
+        >
+          Remove
+        </button>
+
         <!-- What is running here right now, how the last deployment went, and one dot. The
              dot repeats the colour of the card's edge on purpose: the edge is inside a
              fold, and a list of places has to be read without opening any of them. -->
