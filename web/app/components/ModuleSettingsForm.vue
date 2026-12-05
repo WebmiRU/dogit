@@ -108,8 +108,10 @@ function asString(value: unknown): string {
  * therefore not an empty value — it is one somebody else decided, and the field says so
  * in its placeholder rather than pretending to be blank.
  */
-function fill(answer: { own?: Record<string, unknown>; inherited?: Record<string, unknown> }) {
+function fill(answer: SettingsAnswer) {
   inheritedValues.value = answer.inherited ?? {}
+  inheritedOrigins.value = answer.inherited_origins ?? {}
+  localValues.value = answer.own ?? {}
   const next: Record<string, unknown> = {}
   for (const spec of props.module.manifest?.settings ?? []) {
     const stored = answer.own?.[spec.key]
@@ -118,6 +120,17 @@ function fill(answer: { own?: Record<string, unknown>; inherited?: Record<string
       : Object.prototype.hasOwnProperty.call(answer.own ?? {}, spec.key)
         ? asString(stored)
         : ''
+  }
+  // A selector defaults locally, never to the parent's selector. Legacy
+  // local addresses without a selector already count as an own decision.
+  for (const spec of props.module.manifest?.settings ?? []) {
+    const condition = spec.scope_override
+    if (!condition || Object.prototype.hasOwnProperty.call(localValues.value, condition.key)) continue
+    const selector = props.module.manifest.settings.find((one) => one.key === condition.key)
+    if (!selector) continue
+    next[condition.key] = Object.prototype.hasOwnProperty.call(localValues.value, spec.key)
+      ? condition.in[0] ?? ''
+      : asString(selector.default)
   }
   values.value = next
   // A copy that goes all the way down, not one level.
@@ -160,7 +173,7 @@ function conditionMet(cond: SettingCondition | undefined, row: SettingEntry | nu
  */
 function visibleSettings(): SettingSpec[] {
   return (props.module.manifest.settings ?? []).filter(
-    (spec) => conditionMet(spec.show_if, values.value),
+    (spec) => !!spec.scope_override || conditionMet(spec.show_if, values.value),
   )
 }
 
@@ -178,9 +191,21 @@ function visibleSettings(): SettingSpec[] {
  * an empty row, and a setting nobody wrote a note for draws the control it always drew.
  */
 function inheritedNoteFor(spec: SettingSpec): string {
-  if (!spec.inherited_note) return ''
-  if (String(values.value[spec.key] ?? '').trim() !== '') return ''
-  return String(inheritedValues.value[spec.key] ?? '').trim() !== '' ? spec.inherited_note : ''
+  if (!spec.scope_override || conditionMet(spec.scope_override, values.value)) return ''
+  return inheritedSummary(spec)
+}
+
+function inheritedSummary(spec: SettingSpec): string {
+  const value = inheritedValues.value[spec.key]
+  const origin = inheritedOrigins.value[spec.key]
+  const scopeNames: Record<string, string> = { instance: 'инстанс', group: 'группа', project: 'проект' }
+  const suffix = origin ? ` (${scopeNames[origin] ?? origin})` : ''
+  if (value === undefined || value === null || value === '') return 'Не задано' + suffix
+  return 'Унаследовано: ' + asString(value) + suffix
+}
+
+function hasLocal(spec: SettingSpec): boolean {
+  return Object.prototype.hasOwnProperty.call(localValues.value, spec.key)
 }
 
 /**
@@ -410,7 +435,7 @@ function entriesOf(value: unknown): SettingEntry[] {
 async function load() {
   error.value = ''
   try {
-    const answer = await api.get<{ own?: Record<string, unknown>; inherited?: Record<string, unknown> }>(
+    const answer = await api.get<SettingsAnswer>(
       `/modules/${props.module.id}/settings?${scopeQuery.value}`,
     )
     fill(answer)
@@ -538,15 +563,10 @@ async function saveAll() {
     // not be read back is left dirty rather than marked saved — better to offer a save
     // twice than to say it landed when nobody has said so.
     try {
-      const answer = await api.get<{ own?: Record<string, unknown> }>(
+      const answer = await api.get<SettingsAnswer>(
         `/modules/${props.module.id}/settings?${scopeQuery.value}`,
       )
-      if (answer?.own) {
-        const settled: Record<string, unknown> = { ...values.value }
-        for (const key of keys) settled[key] = clone(answer.own[key])
-        values.value = settled
-        saved.value = { ...saved.value, ...answer.own }
-      }
+      fill(answer)
     } catch {
       // Left dirty on purpose; see above.
     }
@@ -748,6 +768,14 @@ function inheritedNowBool(row: SettingEntry, key: string): boolean {
  * save somebody else's answer as their own.
  */
 const inheritedValues = ref<Record<string, unknown>>({})
+const localValues = ref<Record<string, unknown>>({})
+const inheritedOrigins = ref<Record<string, string>>({})
+
+type SettingsAnswer = {
+  own?: Record<string, unknown>
+  inherited?: Record<string, unknown>
+  inherited_origins?: Record<string, string>
+}
 
 /** What the core sends back for a secret it holds rather than returns. */
 const secretMask = '********'
@@ -1010,7 +1038,7 @@ const otherRegistryChoice = 'dogit:another-registry'
  * the module's meaning.
  */
 const enumLabels: Record<string, string> = {
-  group: 'от группы',
+  group: 'наследовать',
   own: 'свой',
 }
 function enumLabel(option: string): string {
@@ -1452,22 +1480,19 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
           />
         </div>
 
-        <!-- Only said when a value has actually been set here: somebody looking at
-             a form that matches the default needs nothing read out to them. -->
         <p
-          v-if="
-            spec.type !== 'list' &&
-            spec.default !== undefined &&
-            module.settings?.[spec.key] !== undefined
-          "
+          v-if="spec.type !== 'list' && !spec.scope_override && !hasLocal(spec) && !settingChanged(spec) && spec.inheritable && scope !== 'instance'"
           class="setting-hint"
         >
-          Установлено <span class="mono">{{ String(spec.default) }}</span>
-          <template v-if="String(spec.default) !== String(module.settings?.[spec.key])">
-            вместо значения по умолчанию.
-          </template>
-          <button class="link-button" type="button" :disabled="busy" @click="reset(spec)">
-            {{ scope === 'instance' ? 'Сбросить к значению по умолчанию' : 'Использовать унаследованное значение' }}
+          {{ inheritedSummary(spec) }}
+        </p>
+        <p
+          v-if="spec.type !== 'list' && hasLocal(spec) && !inheritedNoteFor(spec)"
+          class="setting-hint"
+        >
+          Собственное значение
+          <button v-if="mayEdit && !spec.scope_override" class="link-button" type="button" :disabled="busy" @click="reset(spec)">
+            {{ scope === 'instance' ? 'Сбросить' : 'Наследовать' }}
           </button>
         </p>
 
