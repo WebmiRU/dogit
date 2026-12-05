@@ -108,7 +108,7 @@ function imageReference(one: BuildArtifact): string {
   if (pushed) return pushed
   const image = buildString(one, 'image')
   const tag = buildString(one, 'tag')
-  return tag ? `${image}:${tag}` : (image || 'Image build')
+  return tag ? `${image}:${tag}` : (image || 'Сборка образа')
 }
 
 /** A manual deployment must use an already-pushed, digest-addressed image. */
@@ -127,10 +127,10 @@ function age(value: string): string {
   const at = new Date(value).getTime()
   if (!Number.isFinite(at)) return value
   const seconds = Math.max(0, Math.floor((Date.now() - at) / 1000))
-  if (seconds < 60) return `${seconds}s ago`
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`
-  return `${Math.floor(seconds / 86400)}d ago`
+  if (seconds < 60) return `${seconds} с назад`
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} мин назад`
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} ч назад`
+  return `${Math.floor(seconds / 86400)} д назад`
 }
 
 async function loadArtifacts() {
@@ -152,7 +152,7 @@ async function loadArtifacts() {
       selectedJobId.value = artifacts.value[0]?.job_id ?? null
     }
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'Could not load artifacts'
+    error.value = caught instanceof ApiError ? caught.message : 'Не удалось загрузить артефакты'
   } finally {
     loading.value = false
   }
@@ -223,13 +223,13 @@ async function openDeployPanel() {
     deployOptions.value = answer
     selectedDeploymentIndex.value = answer.deployments.find(option => option.available)?.index ?? null
     if (answer.deployments.length === 0) {
-      deployOptionsError.value = 'This commit has no deployment target permitted by .dogit-ci.yml.'
+      deployOptionsError.value = 'У этого коммита нет цели развёртывания, разрешённой .dogit-ci.yml.'
     }
   } catch (caught) {
     if (request !== deployOptionsRequest) return
     deployOptionsError.value = caught instanceof ApiError
       ? caught.message
-      : 'Could not load deployment options.'
+      : 'Не удалось загрузить параметры развёртывания.'
   } finally {
     if (request === deployOptionsRequest) deployOptionsLoading.value = false
   }
@@ -259,7 +259,7 @@ async function confirmArtifactDeploy() {
   } catch (caught) {
     deployActionError.value = caught instanceof ApiError
       ? caught.message
-      : 'Could not start the deployment.'
+      : 'Не удалось запустить развёртывание.'
   } finally {
     deployingArtifact.value = false
   }
@@ -307,17 +307,17 @@ function nextPage() {
   <section class="project-artifacts">
     <header class="project-artifacts-head">
       <div>
-        <h2>Artifacts</h2>
-        <p class="muted">Images produced by this project's pipelines, including work waiting in the low-priority queue.</p>
+        <h2>Артефакты</h2>
+        <p class="muted">Образы, созданные пайплайнами этого проекта, включая задачи, ожидающие в очереди с низким приоритетом.</p>
       </div>
-      <span class="artifact-total">{{ total }} artifact{{ total === 1 ? '' : 's' }}</span>
+      <span class="artifact-total">{{ total }} {{ total === 1 ? 'артефакт' : 'артефактов' }}</span>
     </header>
 
     <div v-if="error" class="alert alert-error">{{ error }}</div>
-    <div v-if="loading && artifacts.length === 0" class="spinner">Loading artifacts…</div>
+    <div v-if="loading && artifacts.length === 0" class="spinner">Загрузка артефактов…</div>
     <div v-else-if="artifacts.length === 0" class="card empty artifact-empty">
-      <h3>No artifacts yet</h3>
-      <p>When a pipeline has a job with a <code>build:</code> definition, it appears here as soon as the pipeline is created.</p>
+      <h3>Артефактов пока нет</h3>
+      <p>Если в пайплайне есть задача с определением <code>build:</code>, она появляется здесь, как только пайплайн создан.</p>
     </div>
 
     <div v-else class="artifacts-layout" :aria-busy="loading">
@@ -325,12 +325,12 @@ function nextPage() {
         <table class="admin-table repository-flat-table artifacts-table">
           <thead>
             <tr>
-              <th>Status</th>
-              <th>Artifact</th>
-              <th>Pipeline</th>
-              <th>Digest</th>
-              <th>Queue</th>
-              <th>Created</th>
+              <th>Статус</th>
+              <th>Артефакт</th>
+              <th>Пайплайн</th>
+              <th>Дайджест</th>
+              <th>Очередь</th>
+              <th>Создан</th>
             </tr>
           </thead>
           <tbody>
@@ -365,8 +365,8 @@ function nextPage() {
                 {{ buildString(one, 'digest') ? buildString(one, 'digest').slice(0, 19) + '…' : '—' }}
               </td>
               <td>
-                <span v-if="one.status === 'pending' && one.queue_priority < 100" class="artifact-queue-low">Low priority</span>
-                <span v-else-if="one.status === 'pending'" class="muted">Normal priority</span>
+                <span v-if="one.status === 'pending' && one.queue_priority < 100" class="artifact-queue-low">Низкий приоритет</span>
+                <span v-else-if="one.status === 'pending'" class="muted">Обычный приоритет</span>
                 <span v-else class="muted">—</span>
               </td>
               <td class="muted small">{{ age(one.created_at) }}</td>
@@ -375,10 +375,10 @@ function nextPage() {
         </table>
 
         <div class="artifact-pagination">
-          <span class="muted">Page {{ page }} of {{ pages }}</span>
+          <span class="muted">Страница {{ page }} из {{ pages }}</span>
           <div>
-            <button class="btn btn-small" type="button" :disabled="page <= 1" @click="previousPage">Previous</button>
-            <button class="btn btn-small" type="button" :disabled="page >= pages" @click="nextPage">Next</button>
+            <button class="btn btn-small" type="button" :disabled="page <= 1" @click="previousPage">Назад</button>
+            <button class="btn btn-small" type="button" :disabled="page >= pages" @click="nextPage">Далее</button>
           </div>
         </div>
       </section>
@@ -388,55 +388,55 @@ function nextPage() {
           <div class="artifact-detail-head">
             <div>
               <h3 class="mono">{{ imageReference(selected) }}</h3>
-              <p class="muted small">Pipeline #{{ selected.pipeline_iid }} · job #{{ selected.job_iid }} · {{ selected.stage }}</p>
+              <p class="muted small">Пайплайн #{{ selected.pipeline_iid }} · задача #{{ selected.job_iid }} · {{ selected.stage }}</p>
             </div>
             <div class="artifact-detail-head-actions">
-              <span v-if="logLoading" class="muted small">Updating log…</span>
+              <span v-if="logLoading" class="muted small">Обновление лога…</span>
               <button
                 v-if="canTrigger && isDeployable(selected)"
                 class="btn btn-small"
                 type="button"
                 @click="openDeployPanel"
-              >Deploy</button>
+              >Развернуть</button>
             </div>
           </div>
           <div class="artifact-detail-meta">
             <div>
-              <span class="muted small">Status</span>
+              <span class="muted small">Статус</span>
               <strong>{{ displayStatus(selected.status) }}</strong>
             </div>
             <div>
-              <span class="muted small">Commit</span>
+              <span class="muted small">Коммит</span>
               <strong class="mono">{{ selected.sha }}</strong>
             </div>
             <div>
-              <span class="muted small">Digest</span>
-              <strong class="mono">{{ buildString(selected, 'digest') || 'Not pushed yet' }}</strong>
+              <span class="muted small">Дайджест</span>
+              <strong class="mono">{{ buildString(selected, 'digest') || 'Ещё не отправлен' }}</strong>
             </div>
             <div>
-              <span class="muted small">Duration</span>
+              <span class="muted small">Длительность</span>
               <strong>{{ formatDuration(selected.duration_ms) }}</strong>
             </div>
           </div>
           <section v-if="deployPanelOpen" class="artifact-deploy-panel">
             <div class="artifact-deploy-panel-head">
               <div>
-                <h4>Deploy artifact</h4>
-                <p class="muted small">Source commit and image digests are fixed to this artifact. Nothing is rebuilt.</p>
+                <h4>Развёртывание артефакта</h4>
+                <p class="muted small">Коммит-источник и дайджесты образов зафиксированы для этого артефакта. Ничего не пересобирается.</p>
               </div>
-              <button class="btn btn-small" type="button" @click="closeDeployPanel">Cancel</button>
+              <button class="btn btn-small" type="button" @click="closeDeployPanel">Отмена</button>
             </div>
 
-            <p v-if="deployOptionsLoading" class="muted small">Reading .dogit-ci.yml from {{ selected.sha.slice(0, 8) }}…</p>
+            <p v-if="deployOptionsLoading" class="muted small">Чтение .dogit-ci.yml из {{ selected.sha.slice(0, 8) }}…</p>
             <div v-else-if="deployOptionsError" class="alert alert-error artifact-deploy-error">{{ deployOptionsError }}</div>
             <template v-else-if="deployOptions">
               <div class="artifact-deploy-source">
-                <span class="muted small">Source</span>
+                <span class="muted small">Источник</span>
                 <strong class="mono">{{ deployOptions.artifact.ref }} · {{ deployOptions.artifact.sha.slice(0, 8) }}</strong>
               </div>
 
               <div v-if="deployOptions.deployments.length" class="artifact-deploy-targets">
-                <label class="muted small">Deployment target</label>
+                <label class="muted small">Цель развёртывания</label>
                 <button
                   v-for="option in deployOptions.deployments"
                   :key="option.index"
@@ -452,9 +452,9 @@ function nextPage() {
                   </span>
                   <span v-if="!option.available" class="artifact-deploy-reason">{{ option.reason }}</span>
                   <span v-else class="muted small">
-                    {{ option.manifests.length }} manifest{{ option.manifests.length === 1 ? '' : 's' }}
-                    · rollout {{ option.rollout ? 'on' : 'off' }}
-                    <template v-if="option.timeout"> · timeout {{ option.timeout }}</template>
+                    {{ option.manifests.length }} {{ option.manifests.length === 1 ? 'манифест' : 'манифестов' }}
+                    · постепенное развёртывание: {{ option.rollout ? 'вкл' : 'выкл' }}
+                    <template v-if="option.timeout"> · тайм-аут {{ option.timeout }}</template>
                   </span>
                   <span class="artifact-deploy-manifests mono">{{ option.manifests.join(' · ') }}</span>
                   <span v-for="image in option.images" :key="image.name" class="artifact-deploy-image">
@@ -466,25 +466,25 @@ function nextPage() {
 
               <div v-if="deployActionError" class="alert alert-error artifact-deploy-error">{{ deployActionError }}</div>
               <div class="artifact-deploy-actions">
-                <span class="muted small">Manifest and target settings come from this commit.</span>
+                <span class="muted small">Параметры манифестов и цели берутся из этого коммита.</span>
                 <button
                   class="btn btn-small"
                   type="button"
                   :disabled="deployingArtifact || selectedDeploymentIndex == null"
                   @click="confirmArtifactDeploy"
-                >{{ deployingArtifact ? 'Starting…' : 'Confirm deploy' }}</button>
+                >{{ deployingArtifact ? 'Запуск…' : 'Подтвердить развёртывание' }}</button>
               </div>
             </template>
           </section>
           <div class="artifact-log-head">
-            <h4>Build log</h4>
-            <button class="btn btn-small" type="button" @click="loadSelectedLog">Refresh</button>
+            <h4>Лог сборки</h4>
+            <button class="btn btn-small" type="button" @click="loadSelectedLog">Обновить</button>
           </div>
-          <pre class="artifact-log">{{ logText || (selected.status === 'pending' ? 'Waiting for a runner…' : 'No log output yet.') }}</pre>
+          <pre class="artifact-log">{{ logText || (selected.status === 'pending' ? 'Ожидание раннера…' : 'Пока нет вывода лога.') }}</pre>
         </template>
         <div v-else class="empty artifact-detail-empty">
-          <h3>Select an artifact</h3>
-          <p class="muted">Choose a build from the list to inspect its metadata and live log.</p>
+          <h3>Выберите артефакт</h3>
+          <p class="muted">Выберите сборку из списка, чтобы посмотреть её метаданные и лог в реальном времени.</p>
         </div>
       </aside>
     </div>

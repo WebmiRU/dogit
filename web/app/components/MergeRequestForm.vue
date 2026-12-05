@@ -89,7 +89,7 @@ async function submit() {
 
     <div v-if="open" class="mr-panel">
       <header class="mr-heading">
-        <nav class="mr-breadcrumb" aria-label="Breadcrumb">
+        <nav class="mr-breadcrumb" aria-label="Хлебные крошки">
           <NuxtLink :to="`/p/${projectPath}/-/merge_requests`">Запросы на слияние</NuxtLink>
           <span aria-hidden="true">/</span>
           <span>Новый запрос на слияние</span>

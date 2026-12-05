@@ -568,37 +568,37 @@ watch(() => props.runIid, async () => {
         Ожидание, когда раннер возьмёт этот пайплайн.
       </div>
 
-      <nav class="p2-content-tabs" aria-label="Pipeline tabs" role="tablist">
+      <nav class="p2-content-tabs" aria-label="Вкладки пайплайна" role="tablist">
         <button
           type="button"
           role="tab"
           :aria-selected="activeTab === 'pipeline'"
           :class="{ active: activeTab === 'pipeline' }"
           @click="activeTab = 'pipeline'"
-        >Pipeline</button>
+        >Пайплайн</button>
         <button
           type="button"
           role="tab"
           :aria-selected="activeTab === 'jobs'"
           :class="{ active: activeTab === 'jobs' }"
           @click="activeTab = 'jobs'"
-        >Jobs <b>{{ jobCount }}</b></button>
+        >Задачи <b>{{ jobCount }}</b></button>
         <button
           type="button"
           role="tab"
           :aria-selected="activeTab === 'tests'"
           :class="{ active: activeTab === 'tests' }"
           @click="activeTab = 'tests'"
-        >Tests <b>0</b></button>
+        >Тесты <b>0</b></button>
       </nav>
 
       <section
         v-if="activeTab === 'pipeline'"
         class="p2-pipeline-canvas p2-live-canvas"
-        aria-label="Pipeline jobs graph"
+        aria-label="Граф задач пайплайна"
         role="tabpanel"
       >
-        <div v-if="!stages.length" class="p2-live-empty">This pipeline has no stages to show.</div>
+        <div v-if="!stages.length" class="p2-live-empty">В этом пайплайне нет этапов для показа.</div>
 
         <section
           v-for="stage in stages"
@@ -642,16 +642,16 @@ watch(() => props.runIid, async () => {
       <section
         v-else-if="activeTab === 'jobs'"
         class="p2-jobs-table-wrap pipeline-run-jobs"
-        aria-label="Pipeline jobs"
+        aria-label="Задачи пайплайна"
         role="tabpanel"
       >
-        <div v-if="!jobs.length" class="p2-live-empty">This pipeline has no jobs to show.</div>
+        <div v-if="!jobs.length" class="p2-live-empty">В этом пайплайне нет задач для показа.</div>
         <div v-else class="p2-jobs-table">
           <div class="p2-jobs-table-head">
-            <span>Status</span>
-            <span>Job</span>
-            <span>Stage</span>
-            <span>Image</span>
+            <span>Статус</span>
+            <span>Задача</span>
+            <span>Этап</span>
+            <span>Образ</span>
             <span aria-hidden="true"></span>
           </div>
           <button
@@ -687,16 +687,16 @@ watch(() => props.runIid, async () => {
         </div>
       </section>
 
-      <section v-else class="p2-tests-empty pipeline-run-tests" aria-label="Pipeline tests" role="tabpanel">
+      <section v-else class="p2-tests-empty pipeline-run-tests" aria-label="Тесты пайплайна" role="tabpanel">
         <div class="p2-tests-message">
-          Test reports are not available for this pipeline.
+          Отчёты о тестах недоступны для этого пайплайна.
         </div>
       </section>
 
       <section
         v-if="selectedJob && activeTab !== 'tests'"
         class="p2-log-panel"
-        aria-label="Selected job output"
+        aria-label="Вывод выбранной задачи"
       >
         <div class="p2-log-head">
           <span class="p2-passed" :class="'is-' + selectedJob.status">
@@ -718,7 +718,7 @@ watch(() => props.runIid, async () => {
             :seen="deploySeen[selectedJob.id]"
           />
           <details v-if="selectedJob.script?.length" class="script p2-script">
-            <summary class="muted small">Script ({{ selectedJob.script.length }} lines)</summary>
+            <summary class="muted small">Скрипт ({{ selectedJob.script.length }} строк)</summary>
             <pre class="plain">{{ selectedJob.script.join('\n') }}</pre>
           </details>
 
@@ -735,12 +735,12 @@ watch(() => props.runIid, async () => {
             >{{ line.text }}</div>
           </div>
           <p v-else-if="selectedJob.status === 'pending'" class="p2-log-empty">
-            Waiting for a runner to take it.
+            Ожидание, когда раннер возьмёт её.
           </p>
           <p v-else-if="selectedJob.status === 'running'" class="p2-log-empty">
-            Running — nothing written yet.
+            Выполняется — пока ничего не записано.
           </p>
-          <p v-else class="p2-log-empty">This job wrote nothing.</p>
+          <p v-else class="p2-log-empty">Эта задача ничего не записала.</p>
         </div>
       </section>
     </template>

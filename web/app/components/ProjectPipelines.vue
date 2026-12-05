@@ -428,7 +428,7 @@ watch(() => props.projectPath, () => load())
   <section class="pipelines-page">
     <header class="pipelines-heading">
       <div class="pipelines-heading-copy">
-        <nav class="pipelines-breadcrumb" aria-label="Breadcrumb">
+        <nav class="pipelines-breadcrumb" aria-label="Хлебные крошки">
           <NuxtLink :to="`/p/${projectPath}`">{{ projectPath }}</NuxtLink>
           <span aria-hidden="true">/</span>
           <span aria-current="page">Пайплайны</span>

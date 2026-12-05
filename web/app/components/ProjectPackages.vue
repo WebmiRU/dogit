@@ -220,9 +220,9 @@ const settings = ref<Record<string, unknown>>({})
 
 /** What to tell somebody who cannot see the page's subject at all. */
 const reasons: Record<string, string> = {
-  no_registry_module: 'No registry module is installed on this instance.',
-  registry_forbidden: 'The registry module has been forbidden by an administrator.',
-  registry_not_published: 'The registry module registered without saying where it can be reached.',
+  no_registry_module: 'На этом экземпляре не установлен модуль реестра.',
+  registry_forbidden: 'Модуль реестра запрещён администратором.',
+  registry_not_published: 'Модуль реестра зарегистрировался, не указав, где он доступен.',
 }
 
 async function load() {
@@ -240,7 +240,7 @@ async function load() {
     }
     await loadImages()
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'the request failed'
+    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
   } finally {
     loading.value = false
   }
@@ -266,14 +266,14 @@ async function loadImages() {
 
     if (!response.ok) {
       const detail = await response.json().catch(() => null)
-      throw new Error(detail?.errors?.[0]?.message ?? `the registry answered ${response.status}`)
+      throw new Error(detail?.errors?.[0]?.message ?? `реестр ответил ${response.status}`)
     }
 
     const result = await response.json()
     repositories.value = result.repos ?? []
     totalBytes.value = result.total_bytes ?? 0
   } catch (caught) {
-    imageError.value = caught instanceof Error ? caught.message : 'the registry could not be reached'
+    imageError.value = caught instanceof Error ? caught.message : 'не удалось связаться с реестром'
   } finally {
     loadingImages.value = false
   }
@@ -295,7 +295,7 @@ async function removeTag(repository: string, tag: string) {
   closeMenu()
 
   const full = `${repository}:${tag}`
-  if (!confirm(`Delete ${full}? Anything that was built from this tag will need rebuilding.`)) return
+  if (!confirm(`Удалить ${full}? Всё, что было собрано из этого тега, потребуется пересобрать.`)) return
 
   busyTag.value = full
   imageError.value = ''
@@ -311,13 +311,13 @@ async function removeTag(repository: string, tag: string) {
 
     if (!response.ok) {
       const detail = await response.json().catch(() => null)
-      throw new Error(detail?.errors?.[0]?.message ?? `the registry answered ${response.status}`)
+      throw new Error(detail?.errors?.[0]?.message ?? `реестр ответил ${response.status}`)
     }
 
-    notify(`${full} removed`, { type: 'success' })
+    notify(`${full} удалён`, { type: 'success' })
     await loadImages()
   } catch (caught) {
-    imageError.value = caught instanceof Error ? caught.message : 'the image could not be removed'
+    imageError.value = caught instanceof Error ? caught.message : 'не удалось удалить образ'
   } finally {
     busyTag.value = ''
   }
@@ -393,7 +393,7 @@ const registryHost = computed(() => {
  * be read says so rather than showing a date from nowhere.
  */
 function builtAt(tag: ImageTag): string {
-  if (!tag.created_at) return 'not reported'
+  if (!tag.created_at) return 'не сообщается'
   return new Date(tag.created_at).toLocaleString()
 }
 
@@ -404,33 +404,31 @@ function shortDigest(digest: string) {
 
 <template>
   <div class="packages-page">
-    <div v-if="loading" class="spinner">Loading images…</div>
+    <div v-if="loading" class="spinner">Загрузка образов…</div>
 
     <div v-else-if="error" class="alert alert-error">{{ error }}</div>
 
     <div v-else-if="!answer?.registry" class="card empty">
-      {{ reasons[answer?.reason ?? ''] ?? 'This instance has no registry to show images from.' }}
+      {{ reasons[answer?.reason ?? ''] ?? 'На этом экземпляре нет реестра для показа образов.' }}
     </div>
 
     <template v-else>
       <div class="repo-head">
         <div class="title">
-          <h2 class="packages-section-title" style="margin: 0">Images</h2>
+          <h2 class="packages-section-title" style="margin: 0">Образы</h2>
           <p class="page-subtitle">
-            <span v-if="tagCount">{{ needle ? `${foundTags} of ${tagCount}` : tagCount }} tag{{
-              (needle ? foundTags : tagCount) === 1 ? '' : 's'
-            }} in {{ formatBytes(totalBytes) }}</span>
-            <span v-else>Nothing pushed yet.</span>
+            <span v-if="tagCount">{{ needle ? `${foundTags} из ${tagCount}` : tagCount }} {{ (needle ? foundTags : tagCount) === 1 ? 'тег' : 'тегов' }} · {{ formatBytes(totalBytes) }}</span>
+            <span v-else>Ещё ничего не отправлено.</span>
           </p>
         </div>
         <div class="field" style="max-width: 280px; margin: 0">
-          <input v-model="filter" type="search" placeholder="Filter tags and digests" />
+          <input v-model="filter" type="search" placeholder="Фильтр тегов и дайджестов" />
         </div>
         <div class="field" style="max-width: 170px; margin: 0">
-          <select v-model="sort" aria-label="Order tags by">
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="largest">Largest first</option>
+          <select v-model="sort" aria-label="Сортировка тегов">
+            <option value="newest">Сначала новые</option>
+            <option value="oldest">Сначала старые</option>
+            <option value="largest">Сначала крупные</option>
           </select>
         </div>
       </div>
@@ -440,19 +438,19 @@ function shortDigest(digest: string) {
       <!-- A push instruction, because knowing the address is the difference
            between using a registry and wondering why nothing is there. -->
       <div v-if="answer.registry" class="push-hint">
-        <div class="push-hint-label">Push to</div>
+        <div class="push-hint-label">Отправка в</div>
         <code class="mono">{{ answer.registry.url }}/{{ projectPath }}:tag</code>
         <div class="muted small">
-          Sign in with
+          Войдите с помощью
           <code>docker login {{ registryHost }}</code>
-          using a dogit account with access to this project.
+          используя учётную запись dogit с доступом к этому проекту.
         </div>
       </div>
 
       <div v-if="repositories.length === 0" class="card empty">
-        This project has no images yet.
+        В этом проекте пока нет образов.
         <div v-if="!answer.can_push" class="muted small" style="margin-top: 8px">
-          Pushing needs developer rights on this project.
+          Для отправки нужны права разработчика на этот проект.
         </div>
       </div>
 
@@ -472,7 +470,7 @@ function shortDigest(digest: string) {
               <span class="mono">{{ entry.repository.name }}</span>
             </button>
             <span class="muted small">
-              {{ entry.tags.length }} tag{{ entry.tags.length === 1 ? '' : 's' }}
+              {{ entry.tags.length }} {{ entry.tags.length === 1 ? 'тег' : 'тегов' }}
             </span>
             <span class="badge">{{ formatBytes(entry.repository.size_bytes) }}</span>
           </div>
@@ -481,12 +479,12 @@ function shortDigest(digest: string) {
             <table class="admin-table repository-flat-table packages-table">
               <thead>
                 <tr>
-                  <th>Tag</th>
-                  <th>Digest</th>
-                  <th>Built</th>
-                  <th>Size</th>
+                  <th>Тег</th>
+                  <th>Дайджест</th>
+                  <th>Собран</th>
+                  <th>Размер</th>
                   <th class="right">
-                    <span class="visually-hidden">Actions</span>
+                    <span class="visually-hidden">Действия</span>
                   </th>
                 </tr>
               </thead>
@@ -512,7 +510,7 @@ function shortDigest(digest: string) {
                       type="button"
                       aria-haspopup="menu"
                       :aria-expanded="open?.repository === entry.repository.name && open?.tag === tag.name"
-                      :aria-label="`Actions for ${fullTag(entry.repository.name, tag.name)}`"
+                      :aria-label="`Действия для ${fullTag(entry.repository.name, tag.name)}`"
                       @click="showMenu(entry.repository.name, tag.name, $event)"
                     >
                       ⋯
@@ -534,15 +532,15 @@ function shortDigest(digest: string) {
             <button class="btn" type="button" @click="toggleOpened(entry.repository.name)">
               {{
                 opened.has(entry.repository.name)
-                  ? `Show first ${SHOWN}`
-                  : `Show all ${entry.tags.length} tags`
+                  ? `Показать первые ${SHOWN}`
+                  : `Показать все ${entry.tags.length} тегов`
               }}
             </button>
           </div>
         </div>
 
         <div v-if="shown.length === 0" class="card empty">
-          No image matches “{{ filter }}”.
+          Нет образов, соответствующих «{{ filter }}».
         </div>
       </template>
 
@@ -556,7 +554,7 @@ function shortDigest(digest: string) {
           :style="{ top: `${panel.top}px`, left: `${panel.left}px` }"
         >
           <NuxtLink :to="packageTagUrl(props.projectPath, openedTag.repository, openedTag.tag.name)" @click="closeMenu">
-            Open record
+            Открыть запись
           </NuxtLink>
           <button
             v-if="answer?.can_delete"
@@ -567,8 +565,8 @@ function shortDigest(digest: string) {
           >
             {{
               busyTag === fullTag(openedTag.repository, openedTag.tag.name)
-                ? 'Deleting…'
-                : 'Delete'
+                ? 'Удаление…'
+                : 'Удалить'
             }}
           </button>
         </div>

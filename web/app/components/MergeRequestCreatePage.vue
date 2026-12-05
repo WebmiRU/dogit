@@ -208,7 +208,7 @@ async function submit() {
 
 <template>
   <div class="mr-create-page">
-    <nav class="mr-create-breadcrumb" aria-label="Breadcrumb">
+    <nav class="mr-create-breadcrumb" aria-label="Хлебные крошки">
       <NuxtLink to="/projects">Проекты</NuxtLink><span aria-hidden="true">/</span>
       <NuxtLink :to="'/p/' + projectPath">{{ projectName }}</NuxtLink><span aria-hidden="true">/</span>
       <NuxtLink :to="'/p/' + projectPath + '/-/merge_requests'">Запросы на слияние</NuxtLink><span aria-hidden="true">/</span>

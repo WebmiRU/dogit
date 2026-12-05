@@ -98,7 +98,7 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 <template>
   <div class="mr-index">
-    <nav class="mr-list-breadcrumb" aria-label="Breadcrumb">
+    <nav class="mr-list-breadcrumb" aria-label="Хлебные крошки">
       <NuxtLink to="/projects">Проекты</NuxtLink><span aria-hidden="true">/</span><strong>Запросы на слияние</strong>
     </nav>
 
