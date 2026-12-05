@@ -177,6 +177,14 @@ func TestAPlaceThatNamesNothingIsRefused(t *testing.T) {
 	}
 }
 
+func TestManifestOnlyDeploymentStillRequiresARegistry(t *testing.T) {
+	f := newPlaceRegistryFixture(t)
+	pull, err := f.placePull(t, "local-k3s", "", map[string]string{})
+	if _, refused := registryRefusal(err); !refused {
+		t.Fatalf("manifest-only deployment without a registry: pull=%+v err=%v, want refusal", pull, err)
+	}
+}
+
 // A place nobody configured is refused the same way, because there is no row to have said
 // anything: the setting is not a preference that can be left unread, it is where the images
 // come from.
@@ -499,5 +507,34 @@ func TestTheLevelsRegistryAnswersBeforeTheOnesItsPlacesStillCarry(t *testing.T) 
 	}
 	if got := f.server.placesRegistry(ctx, other, module, "dev", nil); got != "kept.example.com" {
 		t.Errorf("a level that decided nothing resolved to %q, want the one its place carries", got)
+	}
+}
+
+func TestRegistrySourceIgnoresStaleLocalAddressAndRefusesEmptyOwn(t *testing.T) {
+	f := newPlaceRegistryFixture(t)
+	ctx := t.Context()
+	set := func(scope string, raw json.RawMessage, key string) {
+		t.Helper()
+		id := &f.project.ID
+		if scope == store.ScopeInstance {
+			id = nil
+		}
+		if err := f.store.Integrations().SetSetting(ctx, f.deployer.ID, scope, id, key, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.setPlace(t, "local-k3s", map[string]string{"registry": "legacy.example.com"})
+	set(store.ScopeInstance, json.RawMessage(`"parent.example.com"`), levelRegistrySetting)
+	set(store.ScopeInstance, json.RawMessage(`"own"`), "registry_source")
+	set(store.ScopeProject, json.RawMessage(`"stale.example.com"`), levelRegistrySetting)
+	set(store.ScopeProject, json.RawMessage(`"group"`), "registry_source")
+	s := &Server{store: f.store, cfg: &config.Config{}, log: logger.Discard()}
+	if got := s.placesRegistry(ctx, f.project, f.deployer, "local-k3s", nil); got != "parent.example.com" {
+		t.Fatalf("inherited registry = %q, want parent.example.com", got)
+	}
+	set(store.ScopeProject, json.RawMessage(`""`), levelRegistrySetting)
+	set(store.ScopeProject, json.RawMessage(`"own"`), "registry_source")
+	if got := s.placesRegistry(ctx, f.project, f.deployer, "local-k3s", nil); got != "" {
+		t.Fatalf("empty own registry = %q, want no registry", got)
 	}
 }
