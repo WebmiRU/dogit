@@ -228,6 +228,12 @@ async function load() {
         ? row.name.trim()
         : (typeof row?.dogit_row_name === 'string' ? row.dogit_row_name.trim() : '')
       if (!name) continue
+      // A row may carry its own legacy registry field; the level's image_registry
+      // answers for every place that does not; and the level above answers for a
+      // project that has not decided. Read in that order, the way the core does.
+      const legacy = registryOf(row, fromAbove.get(name))
+      const fromLevel = registryText(levelRegistry.value || inheritedLevelRegistry.value)
+      const registry = legacy || fromLevel
       seen.push({
         name,
         ours: row.dogit_row_own === true,
@@ -237,8 +243,8 @@ async function load() {
         inUse: row.enabled !== false,
         autodeploy: row.auto_deploy !== false,
         queued: due.value[name] === true,
-        registry: registryOf(row, fromAbove.get(name)),
-        registryFromAbove: !('registry' in row) && fromAbove.has(name),
+        registry,
+        registryFromAbove: !legacy && !levelRegistry.value && !!fromLevel,
       })
     }
     places.value = seen
@@ -729,8 +735,7 @@ function own(place: Place): Record<string, unknown> {
  * of the chain, is the module's to say, and this project's row is only that it uses it
  * and under what name.
  */
-async function addPlace() {
-  const name = newName.value.trim()
+async function addPlace() {  const name = newName.value.trim()
   if (!name || saving.value) return
   saving.value = 'adding'
   error.value = ''
