@@ -164,3 +164,29 @@ func splitPath(projectPath string) (string, string) {
 	}
 	return projectPath[:index], projectPath[index+1:]
 }
+
+func TestRegistryImageOwnerNamedOutputs(t *testing.T) {
+	paths := []string{"sandbox/demo", "sandbox/demo2", "other/demo"}
+	for _, tc := range []struct{ image, want string }{
+		{"sandbox/demo", "sandbox/demo"},
+		{"sandbox/demo/nginx", "sandbox/demo"},
+		{"sandbox/demo/api", "sandbox/demo"},
+		{"sandbox/demo2/api", "sandbox/demo2"},
+		{"other/demo/api", "other/demo"},
+		{"sandbox/demo-other", ""},
+		{"sandbox/demo/api/extra", ""},
+		{"sandbox/demo/../demo2", ""},
+		{"sandbox/demo/api:tag", ""},
+		{"sandbox/demo/API", ""},
+	} {
+		if got := registryImageOwner("{{group}}/{{project}}", tc.image, paths); got != tc.want {
+			t.Errorf("owner of %q = %q, want %q", tc.image, got, tc.want)
+		}
+	}
+	if got := registryImageOwner("{{project}}", "demo/api", paths); got != "" {
+		t.Errorf("ambiguous owner = %q, want refusal", got)
+	}
+	if got := registryImageOwner("{{path}}", "sandbox/demo", []string{"sandbox", "sandbox/demo"}); got != "" {
+		t.Errorf("overlapping parent repository resolved to %q", got)
+	}
+}
