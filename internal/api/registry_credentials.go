@@ -46,9 +46,16 @@ func (s *Server) writtenRegistryCredentials(ctx context.Context, project *models
 	}
 
 	address := strings.TrimRight(reg.URL, "/")
+	image, err := namedBuildImage(registryHost(address)+"/"+imageNameFor("{{group}}/{{project}}", project.Path, jobRef(job)), job)
+	if err != nil {
+		return nil, err
+	}
+	if output, _ := job.Build["__dogit_output_name"].(string); output != "" && !strings.HasPrefix(image, registryHost(address)+"/") {
+		return nil, errBadRequestf("build output %q must use the selected registry %s", output, registryHost(address))
+	}
 	return map[string]any{
 		"url":      address,
-		"image":    registryHost(address) + "/" + imageNameFor("{{group}}/{{project}}", project.Path, jobRef(job)),
+		"image":    image,
 		"login":    login,
 		"password": password,
 		// A written-down account is not scoped to a project and is not minted here, so
