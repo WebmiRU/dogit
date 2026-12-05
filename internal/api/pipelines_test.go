@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/ewolf/dogit/internal/store"
 	"testing"
 
 	"github.com/ewolf/dogit/internal/models"
@@ -67,5 +68,23 @@ func TestARunNobodyStartedStillHasSomebodyToBlame(t *testing.T) {
 	user := &models.User{Username: "alice"}
 	if got := startedBy(user); got != "alice" {
 		t.Fatalf("startedBy = %q, want alice", got)
+	}
+}
+
+func TestNamedBuildImageDefaults(t *testing.T) {
+	const base = "registry.example/sandbox/demo"
+	for _, tc := range []struct {
+		build map[string]any
+		want string
+	}{
+		{map[string]any{"dockerfile": "Dockerfile"}, base},
+		{map[string]any{"__dogit_output_name": "Web_API"}, base + "/web-api"},
+		{map[string]any{"__dogit_output_name": "nginx"}, base + "/nginx"},
+		{map[string]any{"__dogit_output_name": "nginx", "image": base + "/custom"}, base + "/custom"},
+	} {
+		got, err := namedBuildImage(base, &store.Job{Build: tc.build})
+		if err != nil || got != tc.want {
+			t.Errorf("image = %q, err=%v; want %q", got, err, tc.want)
+		}
 	}
 }
