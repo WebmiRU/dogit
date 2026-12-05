@@ -451,13 +451,18 @@ func (s *Server) handleRegistryResolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	paths := make([]string, 0, len(projects))
 	for _, project := range projects {
-		if imageNameFor(template, project.Path, "") == name {
+		paths = append(paths, project.Path)
+	}
+	owner := registryImageOwner(template, name, paths)
+	if owner != "" {
+		for _, project := range projects {
+			if project.Path != owner {
+				continue
+			}
 			s.writeJSON(w, r, http.StatusOK, map[string]any{
-				"image":    name,
-				"project":  project.Path,
-				"id":       project.ID,
-				"template": template,
+				"image": name, "project": project.Path, "id": project.ID, "template": template,
 			})
 			return
 		}
@@ -466,6 +471,69 @@ func (s *Server) handleRegistryResolve(w http.ResponseWriter, r *http.Request) {
 	// No answer rather than an empty one: a name this rule cannot produce belongs
 	// to something else entirely, and the registry holds those too.
 	s.writeJSON(w, r, http.StatusOK, map[string]any{"image": name, "project": nil})
+}
+
+// registryImageOwner recognizes the original project repository and exactly one
+// image component below it. An overlapping template or project path is ambiguous:
+// never choose the first project, as that would grant access to somebody else's image.
+func registryImageOwner(template, image string, projects []string) string {
+	owner := ""
+	for _, project := range projects {
+		base := imageNameFor(template, project, "")
+		if base == "" {
+			continue
+		}
+		suffix, child := strings.CutPrefix(image, base+"/")
+		if image != base && !(child && validImageComponent(suffix)) {
+			continue
+		}
+		if owner != "" && owner != project {
+			return ""
+		}
+		owner = project
+	}
+	return owner
+}
+
+// validImageComponent accepts one Docker repository component, with no tag,
+// digest, slashes or traversal. This deliberately does not match arbitrary prefixes.
+func validImageComponent(name string) bool {
+	if name == "" {
+		return false
+	}
+	alnum := func(c byte) bool {
+		return c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
+	}
+	for i := 0; i < len(name); {
+		if !alnum(name[i]) {
+			return false
+		}
+		for i < len(name) && alnum(name[i]) {
+			i++
+		}
+		if i == len(name) {
+			return true
+		}
+		switch name[i] {
+		case '.':
+			i++
+		case '_':
+			i++
+			if i < len(name) && name[i] == '_' {
+				i++
+			}
+		case '-':
+			for i < len(name) && name[i] == '-' {
+				i++
+			}
+		default:
+			return false
+		}
+		if i == len(name) {
+			return false
+		}
+	}
+	return false
 }
 
 // imageNameFor renders an image name from a project path.
