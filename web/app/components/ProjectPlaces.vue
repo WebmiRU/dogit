@@ -79,6 +79,7 @@ interface Place {
   registry: string
   /** Whether the registry is the one the level above chose rather than this project. */
   registryFromAbove: boolean
+  registryOrigin?: string
   /**
    * Whether the run under way has a deployment for this place that has not started.
    *
@@ -203,6 +204,7 @@ async function load() {
       own?: Record<string, unknown>
       inherited?: Record<string, unknown>
       deploy_registries?: Record<string, string>
+      origins?: Record<string, string>
     }>(
       `/modules/${props.module.id}/settings?scope=project&projectID=${encodeURIComponent(props.projectId)}`,
     )
@@ -252,7 +254,8 @@ async function load() {
         autodeploy: (row.auto_deploy ?? above?.auto_deploy) !== false,
         queued: due.value[name] === true,
         registry,
-        registryFromAbove: !!registry && !levelRegistry.value && !!inheritedLevelRegistry.value,
+        registryFromAbove: !!registry && (answer.origins?.image_registry ? answer.origins.image_registry !== 'project' : !levelRegistry.value && !!inheritedLevelRegistry.value),
+        registryOrigin: answer.origins?.image_registry,
       })
     }
     places.value = seen
@@ -934,7 +937,7 @@ watchEvents({
             :class="{ unchosen: !place.registry }"
           >
             реестр: {{ place.registry || 'не выбран — развёртывание заблокировано' }}
-            <span v-if="place.registryFromAbove" class="place-registry-from">(решено выше)</span>
+            <span v-if="place.registryFromAbove" class="place-registry-from">({{ place.registryOrigin === 'instance' ? 'инстанс' : place.registryOrigin === 'group' ? 'группа' : 'решено выше' }})</span>
           </span>
         </span>
 
