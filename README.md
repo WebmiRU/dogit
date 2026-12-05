@@ -318,6 +318,16 @@ stages:
       - k8s/worker.yaml
 ```
 
+The `image` property may also be omitted: Dogit uses the selected registry and
+its project naming rule, appending one repository component per output (for
+example `sandbox/demo/worker` and `sandbox/demo/forker` under the default rule).
+Explicit names in the built-in registry must resolve to the same project.
+The original single-image repository name is unchanged.
+
+Both runners interpret `dockerfile` relative to `context`, which is relative
+to the repository root. Set `no_cache: true` on a build to bypass Docker or
+BuildKit's build-layer cache. This does not force a fresh base-image download.
+
 A Kubernetes manifest refers to an output directly, without a separate mapping table:
 
 ```yaml
