@@ -9,6 +9,7 @@ import (
 
 	"github.com/ewolf/dogit/internal/models"
 	"github.com/ewolf/dogit/internal/store"
+	"github.com/google/uuid"
 )
 
 // The registry a place pulls its images from.
@@ -132,11 +133,14 @@ func (s *Server) placePullFor(ctx context.Context, project *models.Project,
 
 	image = strings.TrimSpace(image)
 	if image == "" {
-		return nil, nil
+		// A manifest-only deploy must still have a configured registry. An
+		// empty image must not bypass the place's configuration check.
+		_, err := s.placeRegistry(ctx, project, module, place, log)
+		return nil, err
 	}
 	repository, _ := splitImage(image)
 	if repository == "" {
-		return nil, nil
+		return nil, fmt.Errorf("deployment image %q has no repository", image)
 	}
 
 	pull, err := s.placePullFrom(ctx, project, module, place,
@@ -390,37 +394,84 @@ func (s *Server) placesRegistry(ctx context.Context, project *models.Project,
 	}
 
 	projectID := project.ID
-	settings, err := s.store.Integrations().SettingsFor(ctx, module.ID, project.GroupID,
-		&projectID, module.Capabilities.Settings)
+	return s.placesRegistryAt(ctx, module, project.GroupID, &projectID, place, log)
+}
+
+// placesRegistryAt resolves the registry at the same scopes as deployment.
+// The source switch is a decision at its own scope: "group" ignores a stale
+// local address, and "own" with no address refuses rather than inheriting.
+func (s *Server) placesRegistryAt(ctx context.Context, module *models.Integration,
+	groupID, projectID *uuid.UUID, place string, log func(string, ...any)) string {
+
+	if strings.TrimSpace(place) == "" || module == nil {
+		return ""
+	}
+	type scope struct {
+		name string
+		id   *uuid.UUID
+	}
+	scopes := []scope{
+		{store.ScopeProject, projectID},
+		{store.ScopeGroup, groupID},
+		{store.ScopeInstance, nil},
+	}
+	fallbackGroup, fallbackProject := groupID, projectID
+	for _, level := range scopes {
+		if level.name != store.ScopeInstance && level.id == nil {
+			continue
+		}
+		rows, err := s.store.Integrations().SettingsAt(ctx, module.ID, level.name, level.id)
+		if err != nil {
+			if log != nil {
+				log("  registry:   the level's registry could not be read (%v)\n", err)
+			}
+			return ""
+		}
+		var source, address string
+		for _, row := range rows {
+			switch row.Key {
+			case "registry_source":
+				if err := json.Unmarshal(row.Value, &source); err != nil {
+					return ""
+				}
+			case levelRegistrySetting:
+				if err := json.Unmarshal(row.Value, &address); err != nil {
+					return ""
+				}
+			}
+		}
+		switch source {
+		case "own":
+			return registryAddressOf(address)
+		case "group":
+			// Inheriting from above must not revive the address or legacy
+			// per-place settings left behind at this scope.
+			switch level.name {
+			case store.ScopeProject:
+				fallbackProject = nil
+			case store.ScopeGroup:
+				fallbackGroup, fallbackProject = nil, nil
+			case store.ScopeInstance:
+				return ""
+			}
+		case "":
+			// Compatibility with addresses written before registry_source
+			// and legacy place settings that have not been migrated.
+			if address := registryAddressOf(address); address != "" {
+				return address
+			}
+		default:
+			return ""
+		}
+	}
+
+	settings, err := s.store.Integrations().SettingsFor(ctx, module.ID,
+		fallbackGroup, fallbackProject, module.Capabilities.Settings)
 	if err != nil {
 		if log != nil {
 			log("  registry:   the place's registry could not be read (%v)\n", err)
 		}
 		return ""
-	}
-	// The level's own registry, which is where a place looks first and the only place it
-	// looks when the level has decided.
-	//
-	// The per-place field below is a fallback and is going away, but it cannot go in the same
-	// commit that stops reading it: the lift refused to migrate a level whose places named
-	// different registries, because choosing one of them is a decision about where a cluster
-	// pulls from and the only reader of that decision is a cluster. Those levels still hold
-	// their answer per place, so the reader that answers for them is still here.
-	//
-	// It answers only when the level said nothing. A level that has chosen must be the answer
-	// even where its old per-place rows still say something else, because those rows are what
-	// it said before and the migration left them behind on purpose.
-	if raw, ok := settings[levelRegistrySetting]; ok {
-		var text string
-		if err := json.Unmarshal(raw, &text); err != nil {
-			if log != nil {
-				log("  registry:   the level's registry is not an address (%v)\n", err)
-			}
-			return ""
-		}
-		if address := registryAddressOf(text); address != "" {
-			return address
-		}
 	}
 
 	raw, ok := settings["clusters"]
