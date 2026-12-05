@@ -1066,13 +1066,7 @@ func (s *Server) handleGetModuleSettings(w http.ResponseWriter, r *http.Request)
 
 	// The effective view is what a job actually runs with, so it is returned
 	// alongside the raw rows.
-	var groupID, projectID *uuid.UUID
-	switch scopeType {
-	case store.ScopeGroup:
-		groupID = scopeID
-	case store.ScopeProject:
-		projectID = scopeID
-	}
+	groupID, projectID := s.scopeParents(r.Context(), scopeType, scopeID)
 
 	// The levels above this one, and only those. For the instance there are none, so
 	// an instance form has nothing inherited and every row in it is its own.
@@ -1136,7 +1130,25 @@ func (s *Server) handleGetModuleSettings(w http.ResponseWriter, r *http.Request)
 	// other field of an inherited row is left out, and the page shows it empty.
 	own := s.ownSettings(effective, inherited, integration.Capabilities.Settings)
 
+	// The deploy page must show the exact registry the deployment would use,
+	// not reconstruct inheritance or the legacy fallback in the browser.
+	deployRegistries := map[string]string{}
+	if scopeType == store.ScopeProject && strings.HasPrefix(integration.Kind, "deploy:") {
+		var rows []map[string]json.RawMessage
+		if json.Unmarshal(effective["clusters"], &rows) == nil {
+			for _, row := range rows {
+				var name string
+				if json.Unmarshal(row["name"], &name) == nil && strings.TrimSpace(name) != "" {
+					if _, seen := deployRegistries[name]; !seen {
+						deployRegistries[name] = s.placesRegistryAt(r.Context(), integration, groupID, projectID, name, nil)
+					}
+				}
+			}
+		}
+	}
+
 	s.writeJSON(w, r, http.StatusOK, map[string]any{
+		"deploy_registries": deployRegistries,
 		"scope":    scopeType,
 		"settings": at,
 		"own": redactSettings(own, declared, func(key string) (models.SettingSpec, bool) {
