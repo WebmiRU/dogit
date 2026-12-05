@@ -204,6 +204,10 @@ function inheritedSummary(spec: SettingSpec): string {
   return 'Унаследовано: ' + asString(value) + suffix
 }
 
+function isScopeSelector(spec: SettingSpec): boolean {
+  return (props.module.manifest?.settings ?? []).some((field) => field.scope_override?.key === spec.key)
+}
+
 function hasLocal(spec: SettingSpec): boolean {
   return Object.prototype.hasOwnProperty.call(localValues.value, spec.key)
 }
@@ -1481,13 +1485,13 @@ function chooseRegistry(spec: SettingSpec, row: SettingEntry, index: number,
         </div>
 
         <p
-          v-if="spec.type !== 'list' && !spec.scope_override && !hasLocal(spec) && !settingChanged(spec) && spec.inheritable && scope !== 'instance'"
+          v-if="spec.type !== 'list' && !spec.scope_override && !isScopeSelector(spec) && !hasLocal(spec) && !settingChanged(spec) && spec.inheritable && scope !== 'instance'"
           class="setting-hint"
         >
           {{ inheritedSummary(spec) }}
         </p>
         <p
-          v-if="spec.type !== 'list' && hasLocal(spec) && !inheritedNoteFor(spec)"
+          v-if="spec.type !== 'list' && hasLocal(spec) && !isScopeSelector(spec) && !inheritedNoteFor(spec)"
           class="setting-hint"
         >
           Собственное значение
