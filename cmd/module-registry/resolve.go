@@ -75,12 +75,16 @@ func (registry *registry) resolveTag(ctx context.Context, project, image, tag, t
 		return resolved{}, &refusal{http.StatusBadRequest, "no image was named"}
 	}
 
-	// The project is what the caller says it is, not what can be guessed from the image
-	// name: a repository called "home-store/www" has a slash in its path, and everything
-	// after the last one of them is "www", which is not a project anybody has.
-	if project == "" {
-		project = projectOf(name)
+	// Resolve ownership from the actual image, not the caller's claimed
+	// project. The same check protects both ordinary and named output images.
+	owner, err := registry.ownerOf(ctx, name)
+	if err != nil {
+		return resolved{}, &refusal{http.StatusBadGateway, "could not resolve image ownership"}
 	}
+	if owner == "" || (project != "" && project != owner) {
+		return resolved{}, &refusal{http.StatusForbidden, "image does not belong to the requested project"}
+	}
+	project = owner
 
 	// The permission is this module's whole policy, asked of the core, and the same question
 	// the proxy asks before it serves a blob. Resolving is a pull: somebody asking what a tag
