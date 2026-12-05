@@ -5,7 +5,8 @@ Linux / WSL: python3 .kube/update.py --kubeconfig ~/cluster.yaml --expect-host c
 PowerShell:  python .kube/update.py --kubeconfig C:/path/cluster.yaml --expect-host code47.ru --ssh root@code47.ru
 Add --plan to inspect the target without building, pushing or changing anything.
 
-Requires Python 3, Git, Docker with Buildx and kubectl. Direct mode uses SSH\nwith access to K3s on a single node; registry mode requires write access. Uses the current working tree, including
+Requires Python 3, Git, Docker with Buildx and kubectl. Direct mode uses SSH
+with access to K3s on a single node; registry mode requires write access. Uses the current working tree, including
 uncommitted changes. Does not pull Git or deploy the sandbox project.
 """
 import argparse
@@ -113,7 +114,7 @@ def main():
     parser.add_argument("--app-repository")
     parser.add_argument("--web-repository")
     parser.add_argument("--runner-repository")
-    parser.add_argument("--ssh", default=os.environ.get("DOGIT_SSH"), help="SSH destination, e.g. root@code47.ru; imports directly into single-node K3s.")
+    parser.add_argument("--ssh", help="SSH destination, e.g. root@code47.ru; imports directly into single-node K3s.")
     parser.add_argument("--registry", action="store_true", help="Use registry push instead of direct SSH import.")
     parser.add_argument("--platform", help="Docker build platform, e.g. linux/amd64.")
     parser.add_argument("--timeout", default="300s", help="Rollout timeout per deployment.")
@@ -122,6 +123,8 @@ def main():
     if not (args.kubeconfig or args.context or os.environ.get("KUBECONFIG")):
         parser.error("Specify --kubeconfig, --context or KUBECONFIG explicitly.")
 
+    if not args.registry and not args.ssh:
+        args.ssh = os.environ.get("DOGIT_SSH")
     if args.registry and args.ssh:
         parser.error("--registry and --ssh are mutually exclusive.")
     if not args.registry and not args.ssh:
@@ -176,6 +179,8 @@ def main():
         args.platform = platform
         print(f"Transport: SSH to {args.ssh}; node {node['metadata']['name']}; {platform}", flush=True)
     else:
+        if any(repo.startswith("docker.io/dogit-local/") for repo in repos.values()):
+            parser.error("Specify writable repository overrides when switching from SSH to registry mode.")
         print("Transport: registry push", flush=True)
 
     commit = run("git", "rev-parse", "--short=12", "HEAD", capture=True).strip()
@@ -202,7 +207,7 @@ def main():
     pinned = {}
     # Do not change deployments until every required image is available.
     for role, tag in tags.items():
-        cmd = ["docker", "build", "--provenance=false", "-t", tag]
+        cmd = ["docker", "buildx", "build", "--load", "--provenance=false", "-t", tag]
         if args.platform:
             cmd += ["--platform", args.platform]
         if role == "runner":
@@ -236,40 +241,31 @@ def main():
     # Core first (including its startup migrations); then modules, then the UI.
     # Updating only images leaves Services, Secrets, Ingress, PVCs and DB intact.
     for name in ordered:
-        if args.ssh:
-            current = json.loads(run(*kube, "get", "deployment", name, "-o", "json", capture=True))
-            pod = current["spec"]["template"]["spec"]
-            patch = {}
-            for field in ("containers", "initContainers"):
-                entries = [
-                    {"name": c["name"], "image": pinned[targets[name][c["name"]]],
-                     "imagePullPolicy": "Never"}
-                    for c in pod.get(field, []) if c["name"] in targets[name]
-                ]
-                if entries:
-                    patch[field] = entries
-            run(*kube, "patch", "deployment", name, "--type=strategic", "-p",
-                json.dumps({"spec": {"template": {"spec": patch}}}))
-        else:
-            current = json.loads(run(*kube, "get", "deployment", name, "-o", "json", capture=True))
-            pod = current["spec"]["template"]["spec"]
-            patch = {}
-            for field in ("containers", "initContainers"):
-                entries = [
-                    {"name": c["name"], "image": pinned[targets[name][c["name"]]],
-                     "imagePullPolicy": "IfNotPresent"}
-                    for c in pod.get(field, []) if c["name"] in targets[name]
-                ]
-                if entries:
-                    patch[field] = entries
-            run(*kube, "patch", "deployment", name, "--type=strategic", "-p",
-                json.dumps({"spec": {"template": {"spec": patch}}}))
+        current = json.loads(run(*kube, "get", "deployment", name, "-o", "json", capture=True))
+        pod = current["spec"]["template"]["spec"]
+        policy = "Never" if args.ssh else "IfNotPresent"
+        patch = {}
+        for field in ("containers", "initContainers"):
+            entries = [
+                {"name": c["name"], "image": pinned[targets[name][c["name"]]],
+                 "imagePullPolicy": policy}
+                for c in pod.get(field, []) if c["name"] in targets[name]
+            ]
+            if entries:
+                patch[field] = entries
+        if sum(len(entries) for entries in patch.values()) != len(targets[name]):
+            raise ValueError(f"{name}: containers changed since the plan.")
+        # A patch file avoids Windows command-line JSON escaping issues.
+        with tempfile.TemporaryDirectory(prefix="dogit-patch-") as directory:
+            patch_file = Path(directory) / "patch.json"
+            patch_file.write_text(json.dumps({"spec": {"template": {"spec": patch}}}), encoding="utf-8")
+            run(*kube, "patch", "deployment", name, "--type=strategic", "--patch-file", str(patch_file))
         run(*kube, "rollout", "status", f"deployment/{name}", "--timeout", args.timeout)
         current = json.loads(run(*kube, "get", "deployment", name, "-o", "json", capture=True))
         pod = current["spec"]["template"]["spec"]
-        actual = {c["name"]: c["image"] for c in pod.get("containers", []) + pod.get("initContainers", [])}
+        actual = {c["name"]: (c["image"], c.get("imagePullPolicy")) for c in pod.get("containers", []) + pod.get("initContainers", [])}
         for c, role in targets[name].items():
-            if actual.get(c) != pinned[role]:
+            if actual.get(c) != (pinned[role], policy):
                 raise ValueError(f"{name}/{c}: image was changed by another controller.")
     run(*kube, "get", "pods", "-o", "wide")
     print("Dogit image update complete. Test the site in the browser.", flush=True)
