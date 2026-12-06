@@ -139,7 +139,7 @@ class Suite:
         self.host = urlsplit(args.url).hostname
         self.id = uuid.uuid4().hex[:12]
         self.report = {"started": now(), "host": self.host, "run_id": self.id,
-                       "scenarios": {}, "releases": [], "restoration_pending": {}}
+                       "scenarios": {}, "releases": [], "restoration_pending": {}, "observations": []}
         self.kube = None
         self.roles = {}
         self.originals = {}
@@ -230,14 +230,24 @@ class Suite:
     def idle(self, allow_owned=False):
         # Administrator visibility is necessary, but not a lock against fresh pushes.
         # The operator must keep this instance exclusive throughout fault tests.
-        for p in self.api("/projects")["projects"]:
+        projects = self.api("/projects")["projects"]
+        if self.args.faults:
+            total = self.api("/admin/overview")["counts"]["projects"]
+            require(len(projects) == total,
+                    "not all instance projects are visible (possibly private or archived); refusing outages")
+        for p in projects:
             path = "/projects/" + quote(str(p["id"]), safe="") + "/pipelines"
             for status in ("pending", "running"):
                 page = 1
                 while True:
                     data = self.api(path + f"?status={status}&page={page}&per_page=100")
                     for run in data["pipelines"]:
-                        if run["status"] in ACTIVE:
+                        # A pipeline may already display failed while a sibling job is
+                        # still running. Its unfinished timestamp and stage jobs matter.
+                        busy = not run.get("finished_at") or run["status"] in ACTIVE or any(
+                            j["status"] in ACTIVE for stage in run.get("stages", [])
+                            for j in stage.get("jobs", []))
+                        if busy:
                             require(allow_owned and str(p["id"]) == self.project_id and
                                     run["iid"] in self.owned,
                                     f"unrelated active pipeline {p['path']} #{run['iid']}")
@@ -303,12 +313,16 @@ class Suite:
         self.owned.add(run["iid"])
         snap = self.api(self.route + "/" + str(run["iid"]))
         # Save only necessary status evidence, not variables, scripts or credentials.
-        self.snapshots[release["sha"]] = {
+        evidence = {
             "pipeline": {k: snap["pipeline"].get(k) for k in ("iid","sha","ref","status","started_at","finished_at")},
             "jobs": [{k: j.get(k) for k in ("id","iid","name","stage","status","attempt_no","started_at","finished_at")}
                      | {"digest": (j.get("build") or {}).get("digest")} for j in snap["jobs"]]}
-        self.report["snapshots"] = self.snapshots
-        self.save()
+        previous = self.snapshots.get(release["sha"])
+        if previous != evidence:
+            self.report["observations"].append({"at": now(), "sha": release["sha"], **evidence})
+            self.snapshots[release["sha"]] = evidence
+            self.report["snapshots"] = self.snapshots
+            self.save()
         return snap
 
     def await_run(self, release, predicate, description, timeout=None):
@@ -357,6 +371,8 @@ class Suite:
         releases = [self.publish("burst-" + str(i)) for i in range(3)]
         snaps = [self.settled(r) for r in releases]
         self.acceptance.verify_runs(snaps)
+        require(any(select_job(s, "deploy")["status"] == "superseded" for s in snaps[:-1]),
+                "burst did not exercise supersession; inspect push timing")
         self.live(releases[-1])
 
     def active_rollout(self):
@@ -373,8 +389,12 @@ class Suite:
         self.await_run(first, applying, "first rollout has applied its images")
         middle = self.publish("active-middle")
         # Observe the middle candidate while the first is still active, before replacing it.
-        self.await_run(middle, lambda s: select_job(s, "deploy")["status"] == "pending",
-                       "middle deployment waiting", 60)
+        def waiting(s):
+            require(select_job(s, "deploy")["status"] in ACTIVE, "middle deploy already terminal")
+            builds = [j for j in s["jobs"] if j["stage"] == "build"]
+            return (select_job(s, "deploy")["status"] == "pending" and len(builds) == 2
+                    and all(j["status"] == "success" for j in builds))
+        self.await_run(middle, waiting, "middle deployment ready but blocked by active rollout", 150)
         require(select_job(self.snapshot(first), "deploy")["status"] == "running",
                 "missed active-rollout window")
         latest = self.publish("active-latest")
@@ -419,6 +439,10 @@ class Suite:
         with self.stopped("core"):
             require(not finished_in_runner(), "probe completed before core was fully stopped")
             wait_for("runner finished while core unavailable", finished_in_runner, 60, 1)
+            self.report["observations"].append({"at": now(), "scenario": "core-outage-finish",
+                                                "runner_job": job["id"],
+                                                "evidence": "runner script completion observed with all core pods absent"})
+            self.save()
         after = self.settled(release)
         self.acceptance.verify_runs([after])
         require(select_job(after, "probe").get("attempt_no") == job.get("attempt_no"),
@@ -506,6 +530,9 @@ class Suite:
                     print("PASS:", name, flush=True)
                 finally:
                     self.save()
+        except BaseException as e:
+            self.report["failure"] = str(e) or type(e).__name__
+            raise
         finally:
             for role in ("core", "runner", "deploy"):
                 if role not in self.roles:
@@ -518,6 +545,10 @@ class Suite:
             for name in SCENARIOS:
                 self.report["scenarios"].setdefault(name, {"status": "SKIPPED"})
             self.report["finished"] = now()
+            self.report["status"] = ("FAIL" if self.report.get("failure") or
+                                     self.report["restoration_pending"] or
+                                     any(self.report["scenarios"][n]["status"] != "PASS" for n in names)
+                                     else "PASS")
             self.save()
         require(not self.report["restoration_pending"], "service restoration incomplete")
 
