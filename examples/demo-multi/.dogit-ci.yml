@@ -20,9 +20,9 @@ stages:
       - k8s/ingress.yaml
     pre:
       - image: busybox:1.36
-        command: ["sh", "-ec", "echo PRE; sleep 20"]
+        command: ["sh", "-ec", "echo PRE; sleep 6"]
     rollout: true
     timeout: 10m
     post:
       - image: ${BUILD_NGINX_IMAGE_URL}
-        command: ["sh", "-ec", "echo POST; sleep 20; wget -qO- http://demo-multi/; wget -qO- http://demo-multi/api | grep -F 'Dogit multi-image demo'"]
+        command: ["sh", "-ec", "echo POST; sleep 6; wget -qO- http://demo-multi/; wget -qO- http://demo-multi/api | grep -F 'Dogit multi-image demo'"]
