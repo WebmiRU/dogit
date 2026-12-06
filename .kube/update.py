@@ -62,6 +62,24 @@ def module_binary(container):
     return binary if binary in MODULES else None
 
 
+def module_alias(deployment, container):
+    """Recognize the separately packaged registry modules in the existing stand.
+
+    Their container is named 'module' and their executable can be supplied by
+    the old image's ENTRYPOINT, not by the Pod spec. The shared app image has
+    a different ENTRYPOINT, so the update must also set the module executable.
+    """
+    if container.get("name") != "module":
+        return None
+    for binary in ("module-registry", "module-registry-composer"):
+        if (deployment == binary or deployment.endswith("-" + binary)) and (
+                repository(container["image"]).rsplit("/", 1)[-1] in
+                ("dogit-" + binary, binary, "app")
+                or module_binary(container) == binary):
+            return binary
+    return None
+
+
 def discover(deployments):
     """Match the plain manifests and Helm release names, not arbitrary pods."""
     candidates = []
@@ -87,7 +105,7 @@ def discover(deployments):
             roles = {"web": "web"}
         elif name in {prefix + module for module in MODULES}:
             roles = {c["name"]: "app" for c in pod.get("containers", [])
-                     if c["name"] in MODULES or module_binary(c)}
+                     if c["name"] in MODULES or module_binary(c) or module_alias(name, c)}
             if name == prefix + "module-runner" and "runner" in regular:
                 roles["runner"] = "runner"
         elif name == prefix + "runner" and "runner" in regular:
@@ -96,8 +114,11 @@ def discover(deployments):
             # Some modules are installed outside the Helm chart. Do not silently
             # skip a Dogit binary merely because its Deployment has a custom name.
             roles = {c["name"]: "app" for c in pod.get("containers", [])
-                     if module_binary(c)}
+                     if module_binary(c) or module_alias(name, c)}
         if not roles:
+            if name in {prefix + "module-registry", prefix + "module-registry-composer",
+                        "module-registry", "module-registry-composer"}:
+                raise ValueError(f"{name}: registry module exists but its container was not recognized.")
             continue
         for c in pod.get("containers", []) + pod.get("initContainers", []):
             if c["name"] in ("registration-token", "route-generator"):
@@ -207,7 +228,7 @@ def main():
     print("Source:", commit, "(includes local changes)" if dirty else "", flush=True)
     registry_targets = [name for name, roles in targets.items()
                         if any(c == "module-registry" for c in roles)
-                        or any(module_binary(c) == "module-registry"
+                        or any((module_binary(c) or module_alias(name, c)) == "module-registry"
                                for item in deployments if item["metadata"]["name"] == name
                                for c in item["spec"]["template"]["spec"].get("containers", []))]
     print("Registry proxy targets:", ", ".join(registry_targets) or
@@ -272,6 +293,11 @@ def main():
                  "imagePullPolicy": policy}
                 for c in pod.get(field, []) if c["name"] in targets[name]
             ]
+            for entry in entries:
+                container = next(c for c in pod[field] if c["name"] == entry["name"])
+                binary = module_alias(name, container)
+                if binary:
+                    entry["command"] = ["/usr/local/bin/" + binary]
             if entries:
                 patch[field] = entries
         if sum(len(entries) for entries in patch.values()) != len(targets[name]):
