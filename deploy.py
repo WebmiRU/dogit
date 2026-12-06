@@ -23,6 +23,37 @@ def git(*args, capture=False):
     ).stdout
 
 
+def publish_demo(remote):
+    """Push a snapshot only when the demo tree changed; return True if pushed."""
+    ref = "refs/heads/" + BRANCH
+    tree = git("rev-parse", "--verify", "HEAD:" + PREFIX, capture=True).strip()
+    if git("cat-file", "-t", tree, capture=True).strip() != "tree":
+        raise ValueError("The demo path is not a Git tree.")
+
+    remote_ref = git("ls-remote", "--heads", remote, ref, capture=True).strip()
+    previous = remote_ref.split()[0] if remote_ref else ""
+    if previous:
+        # Only fetch the demo branch when its head is not already local.
+        # No checkout, local branch update, or traversal of Dogit's history.
+        present = subprocess.run(
+            ["git", "cat-file", "-e", previous + "^{commit}"], cwd=ROOT,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        ).returncode == 0
+        if not present:
+            git("fetch", "--no-tags", "--no-write-fetch-head", remote, ref)
+        if git("rev-parse", "--verify", previous + "^{tree}", capture=True).strip() == tree:
+            print("Demo files unchanged; triggering a fresh pipeline.", flush=True)
+            return False
+
+    parents = ["-p", previous] if previous else []
+    commit = git("commit-tree", tree, *parents, "-m",
+                 "Publish Dogit multi-image demo", capture=True).strip()
+    print("Publishing only the demo to the existing sandbox branch", BRANCH, flush=True)
+    # Ordinary fast-forward push: the server rejects concurrent divergent updates.
+    git("push", remote, commit + ":" + ref)
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--remote", default=os.environ.get(
@@ -35,17 +66,8 @@ def main():
     # Only committed demo sources are published, never unrelated local work.
     if git("status", "--porcelain", "--", PREFIX, capture=True).strip():
         parser.error("Commit changes in examples/demo-multi before deploying.")
-    ref = "refs/heads/" + BRANCH
     print("Preparing the demo from the main repository...", flush=True)
-    split = git("subtree", "split", "--prefix=" + PREFIX, "HEAD", capture=True).strip()
-    if not split or not all(c in "0123456789abcdef" for c in split):
-        raise ValueError("git subtree did not return a commit SHA.")
-    remote = git("ls-remote", "--heads", args.remote, ref, capture=True).strip()
-    previous = remote.split()[0] if remote else ""
-    if previous != split:
-        print("Publishing only the demo to the existing sandbox branch", BRANCH, flush=True)
-        # No force push: a diverged or independently edited branch is refused.
-        git("push", args.remote, split + ":" + ref)
+    if publish_demo(args.remote):
         print("Dogit starts the automatic push pipeline when enabled.", flush=True)
         print("Watch https://code47.ru/p/sandbox/-/pipelines", flush=True)
         return 0
