@@ -87,7 +87,19 @@ func TestNewestCandidateOvertakesEveryPendingStepBeforeItsBuildFinishes(t *testi
 		t.Fatal("the previous pipeline remained eligible while the new candidate was still building")
 	}
 
+	if err := st.Pipelines().RememberDeployProgress(ctx, firstJobs[2].ID,
+		[]byte(`{"phase":"build","message":"building"}`)); err != nil {
+		t.Fatal(err)
+	}
 	s.supersedeReplacedDeployCandidates(ctx, changes)
+	if err := st.Pipelines().RememberDeployProgress(ctx, firstJobs[2].ID,
+		[]byte(`{"phase":"push","message":"finished","finished":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := st.Pipelines().StoredDeployProgress(ctx, firstJobs[2].ID)
+	if err != nil || saved["phase"] != "build" {
+		t.Fatalf("late artifact progress rewrote superseded deployment: %v, %v", saved, err)
+	}
 	firstJobs, err = s.store.Pipelines().JobsOfPipeline(ctx, first.ID)
 	if err != nil {
 		t.Fatalf("read previous pipeline after replacement: %v", err)

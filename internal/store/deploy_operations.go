@@ -281,7 +281,9 @@ func (r *PipelineRepo) RememberDeployProgress(ctx context.Context, jobID int64, 
 		return nil
 	}
 	_, err := r.s.pool.Exec(ctx,
-		`UPDATE jobs SET deploy_progress = $2::jsonb WHERE id = $1`, jobID, progress)
+		// A superseded deployment is a historical record at the moment it lost.
+		// Its artifact builds can continue at low priority, but cannot rewrite that record.
+		`UPDATE jobs SET deploy_progress = $2::jsonb WHERE id = $1 AND status <> $3`, jobID, progress, JobSuperseded)
 	if err != nil {
 		return fmt.Errorf("write down a deployment's progress: %w", err)
 	}

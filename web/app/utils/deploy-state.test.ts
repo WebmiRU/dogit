@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { phaseState, terminalStatus, operationActivity, mergeOperationState, mergePhaseHistory, newestFirst } from './deploy-state.ts'
+import { phaseState, terminalStatus, operationActivity, mergeOperationState, mergePhaseHistory, newestFirst, phaseEvidenceForStatus } from './deploy-state.ts'
 
 test('superseded build in progress and unstarted deployment never turn green', () => {
   assert.equal(terminalStatus('superseded'), true)
@@ -48,4 +48,13 @@ test('newest candidate stays above an older running job and terminal state canno
   assert.deepEqual(newestFirst([running, newer]).map(one => one.job_id), [5, 4])
   const ended = {...running, status: 'superseded', running: false, finished_at: 234}
   assert.deepEqual(mergeOperationState(running, ended, true), ended)
+  assert.deepEqual(mergeOperationState(running, ended, false), running)
+})
+
+test('a superseded operation cannot claim Kubernetes phases even in legacy snapshots', () => {
+  const falseClosure = {phase: 'apply', finished: true}
+  assert.equal(phaseEvidenceForStatus('apply', falseClosure, 'superseded'), undefined)
+  assert.equal(phaseEvidenceForStatus('apply', falseClosure, 'success'), falseClosure)
+  const built = {phase: 'build:api', finished: true}
+  assert.equal(phaseEvidenceForStatus('build:api', built, 'superseded'), built)
 })

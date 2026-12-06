@@ -16,7 +16,7 @@
  * "applying manifests" reads as though the image arrived from nowhere.
  */
 import type { DeployProgress } from '~/types/pipeline'
-import { phaseState, terminalStatus, type StepState } from '~/utils/deploy-state'
+import { phaseState, phaseEvidenceForStatus, terminalStatus, type StepState } from '~/utils/deploy-state'
 
 /** One step, as the core described it. */
 interface PlannedStep {
@@ -219,7 +219,7 @@ const steps = computed<Step[]>(() => {
 
   const terminal = terminalStatus(props.status)
   return order.value.map((step) => {
-    const heard = wasSaid.get(step.key)
+    const heard = phaseEvidenceForStatus(step.key, wasSaid.get(step.key), props.status)
     const state = phaseState(heard, now.includes(step.key), props.live === true, terminal)
     const detail = state === 'skipped'
       ? (heard ? [heard.message, 'Завершение не подтверждено'].filter(Boolean).join(' — ') : 'Не выполнялось')

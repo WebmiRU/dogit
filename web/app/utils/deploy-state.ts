@@ -51,8 +51,10 @@ export function mergeOperationState<T extends OperationState>(
   incoming: T, previous: T | undefined, changedDuringFetch: boolean,
 ): T {
   if (!previous || incoming.finished_at != null || terminalStatus(incoming.status)) return incoming
+  // A fresh durable response can report a user-requested retry of the same job.
+  if (!changedDuringFetch) return incoming
   if (previous.finished_at != null || terminalStatus(previous.status)) return previous
-  if (!changedDuringFetch || incoming.queued) return incoming
+  if (incoming.queued) return incoming
   return {
     ...incoming,
     status: previous.status,
@@ -88,4 +90,14 @@ export function mergePhaseHistory<T extends PhaseEvidence>(
 
 export function newestFirst<T extends { job_id: number }>(operations: readonly T[]): T[] {
   return [...operations].sort((a, b) => b.job_id - a.job_id)
+}
+
+// A superseded candidate was never claimed by the deployment worker. Older
+// snapshots may have fabricated completion of its Kubernetes phases.
+export function phaseEvidenceForStatus<T extends PhaseEvidence>(
+  phase: string, heard: T | undefined, status?: string,
+): T | undefined {
+  if (status === 'superseded' && phase !== 'build' && phase !== 'push' &&
+      !phase.startsWith('build:') && !phase.startsWith('push:')) return undefined
+  return heard
 }

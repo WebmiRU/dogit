@@ -2,5 +2,21 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dogit multi-image demo</title>
 <style>body{background:#101827;color:#eee;font:18px system-ui;padding:40px}main{max-width:700px;margin:auto}pre{padding:20px;background:#1f2937;border-radius:12px;white-space:pre-wrap}</style>
-<main><h1>Dogit multi-image demo</h1><p>Nginx frontend + independently built Go API.</p><p>Версия: <strong><span id="frontend-version">dev</span></strong></p><p>Frontend собран: <span id="frontend-built-at">BUILD_TIME_UTC</span></p><p>API собран: <span id="api-built-at">—</span></p><p>Версия API: <span id="api-version">—</span></p><pre id="result">Connecting...</pre></main>
-<script>async function refresh(){try{const r=await fetch('/api',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const data=await r.json();document.getElementById('api-built-at').textContent=data.built_at||'—';document.getElementById('api-version').textContent=data.version||'—';document.getElementById('result').textContent=JSON.stringify(data,null,2)}catch(e){document.getElementById('result').textContent=e.message}}refresh();setInterval(refresh,3000);</script></html>
+<main><h1>Dogit multi-image demo</h1><p>Nginx frontend + independently built Go API.</p><p>Загруженная страница: <strong><span id="frontend-version">dev</span></strong> (<span id="frontend-built-at">BUILD_TIME_UTC</span>)</p><p>Текущий Frontend: <strong id="live-frontend-version">—</strong></p><p>Frontend собран: <span id="live-frontend-built-at">—</span></p><p>API собран: <span id="api-built-at">—</span></p><p>Версия API: <span id="api-version">—</span></p><p id="release-status" role="status"></p><small>Проверка каждые 3 секунды. Во время rollout отдельные запросы могут попадать на разные поды.</small><pre id="result">Connecting...</pre></main>
+<script>
+const show=(id,value)=>{document.getElementById(id).textContent=value};
+async function read(path){const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
+async function refresh(){
+  const [front,api]=await Promise.allSettled([read('/build-info.json'),read('/api')]);
+  const web=front.status==='fulfilled'?front.value:null;
+  const data=api.status==='fulfilled'?api.value:null;
+  show('live-frontend-version',web?.version||'Недоступно');
+  show('live-frontend-built-at',web?.built_at||'—');
+  show('api-built-at',data?.built_at||'—');
+  show('api-version',data?.version||'Недоступно');
+  show('result',data?JSON.stringify(data,null,2):String(api.reason));
+  show('release-status',web&&data?(web.version===data.version?'Frontend и API ответили одной версией.':'Версии различаются — возможно, ещё идёт rollout.'):'Не удалось получить обе версии.');
+  setTimeout(refresh,3000);
+}
+refresh();
+</script></html>

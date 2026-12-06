@@ -353,7 +353,7 @@ function isWorking(operation: DeployOperation): boolean {
 
 /** Explain why this operation has not started yet. */
 function preparingText(operation: DeployOperation): string {
-  if (operation.queued) return 'Ожидает своей очереди. Работа по этому развёртыванию ещё не началась.'
+  if (operation.queued) return 'Образы готовы. Ожидает освобождения места развёртывания. Этот деплой ещё не начал менять кластер.'
   return 'Ожидает необходимых результатов сборки или завершения более ранних этапов пайплайна. Этот кластер этим развёртыванием ещё не затрагивался.'
 }
 
@@ -452,15 +452,17 @@ function note(payload: Record<string, unknown>) {
     (phases.size > 0 ? [...phases].every(isImagePhase) : isImagePhase(said.phase))
 
   if (existingOperation) {
+    // A delayed image-build event is not permission to leave the deployment queue.
+    const retainQueue = wasQueued && (isImagePhase(said.phase) || !said.phase)
     operations.value = operations.value.map((one) => one.job_id === jobID
       ? {
           ...one,
-          status: imagePreparation ? 'pending' : 'running',
-          running: !imagePreparation,
-          queued: false,
+          status: imagePreparation || retainQueue ? 'pending' : 'running',
+          running: !imagePreparation && !retainQueue,
+          queued: retainQueue,
           // Image work prepares the deployment; it does not mean the deploy job itself
           // has started. Preserve its actual start time (normally null) until module work.
-          started_at: imagePreparation ? one.started_at : (one.started_at ?? at ?? Date.now()),
+          started_at: imagePreparation || retainQueue ? one.started_at : (one.started_at ?? at ?? Date.now()),
           finished_at: null,
         }
       : one)
@@ -483,7 +485,7 @@ function note(payload: Record<string, unknown>) {
     // Fetch the log that predates this page's subscription. The live events extend it below.
     if (wasQueued) void refreshLog(jobID)
     else void askLog(jobID)
-  } else if (wasQueued) {
+  } else if (wasQueued && !isImagePhase(said.phase) && said.phase) {
     void refreshLog(jobID)
   } else if (putAway.value[jobID] && expandedLogs.value[jobID]) {
     // A hidden live card is presented as a folded history row. If it is open, keep that
@@ -705,9 +707,9 @@ function failedPhase(operation: DeployOperation): boolean {
 }
 
 function stateOf(operation: DeployOperation): string {
-  if (isPreparing(operation)) return 'Подготовка'
+  if (isPreparing(operation)) return operation.queued ? 'В очереди' : 'Подготовка'
   if (failedPhase(operation)) return 'Не удалось'
-  if (isWorking(operation)) return 'Выполняется'
+  if (isWorking(operation)) return operation.running || operation.started_at != null ? 'Развёртывается' : 'Сборка образов'
   if (operation.status === 'refused') return 'Отклонено'
   if (operation.status === 'superseded') return 'Замещено'
   if (operation.status === 'skipped') return 'Пропущено'
@@ -1030,6 +1032,9 @@ function lateProgress(operation: DeployOperation): Watching | null {
 
 /** What this card knows about its own operation: what it watched, or what it was told. */
 function knows(operation: DeployOperation): Watching | null {
+  // A superseded card describes work confirmed before replacement, not the
+  // separate low-priority artifact build that may have continued afterwards.
+  if (operation.status === 'superseded') return lateProgress(operation)
   return watched(operation.job_id) ?? lateProgress(operation)
 }
 
