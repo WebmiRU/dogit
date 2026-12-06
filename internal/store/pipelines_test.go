@@ -427,3 +427,60 @@ func TestARunWithNoAuthorIsKeptOncePerCause(t *testing.T) {
 		t.Fatal("a run started by hand was refused because a push had already run it")
 	}
 }
+
+
+func TestConcurrentSiblingCompletionClosesPipeline(t *testing.T) {
+	st := dbtest.Open(t)
+	ctx := context.Background()
+	project := dbtest.NewProject(t, st, "concurrent-finish", nil)
+	run, err := st.Pipelines().CreatePipeline(ctx, project.ID, "main", "abc", "manual", nil, nil, store.Commit{}, []store.Job{
+		{Name: "one", Stage: "build"}, {Name: "two", Stage: "build"},
+	})
+	if err != nil { t.Fatal(err) }
+	first, err := st.Pipelines().ClaimJob(ctx, uuid.New(), nil)
+	if err != nil { t.Fatal(err) }
+	second, err := st.Pipelines().ClaimJob(ctx, uuid.New(), nil)
+	if err != nil { t.Fatal(err) }
+	start := make(chan struct{})
+	done := make(chan error, 2)
+	for _, job := range []*store.Job{first, second} {
+		go func(job *store.Job) {
+			<-start
+			done <- st.Pipelines().FinishJob(ctx, job.ID, store.JobSuccess, time.Second, "")
+		}(job)
+	}
+	close(start)
+	for range 2 { if err := <-done; err != nil { t.Fatal(err) } }
+	current, err := st.Pipelines().PipelineByID(ctx, run.ID)
+	if err != nil || current.FinishedAt == nil || current.Status != store.PipelineSuccess {
+		t.Fatalf("pipeline did not settle: %+v %v", current, err)
+	}
+	if err := st.Pipelines().FinishJob(ctx, first.ID, store.JobFailed, time.Second, "late failure"); err != store.ErrJobNotActive {
+		t.Fatalf("late completion was not rejected: %v", err)
+	}
+}
+
+func TestAutomaticPipelineCreationIsAtomicAcrossReplicas(t *testing.T) {
+	st := dbtest.Open(t)
+	ctx := context.Background()
+	project := dbtest.NewProject(t, st, "atomic-trigger", nil)
+	done := make(chan error, 2)
+	start := make(chan struct{})
+	for range 2 {
+		go func() {
+			<-start
+			_, err := st.Pipelines().CreatePipeline(ctx, project.ID, "main", "abc", "push", nil, nil, store.Commit{}, []store.Job{{Name: "build"}})
+			done <- err
+		}()
+	}
+	close(start)
+	ok, duplicate := 0, 0
+	for range 2 {
+		switch err := <-done; err {
+		case nil: ok++
+		case store.ErrAutomaticRunExists: duplicate++
+		default: t.Fatal(err)
+		}
+	}
+	if ok != 1 || duplicate != 1 { t.Fatalf("created=%d duplicate=%d", ok, duplicate) }
+}

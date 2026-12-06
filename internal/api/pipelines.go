@@ -232,7 +232,8 @@ func (s *Server) startRun(ctx context.Context, project *models.Project, config *
 		Pipeline: pipelineContext(run, project, store.PipelineRunning),
 	}
 	s.notifyEvent(ctx, "pipeline.started", started, notificationSummary(started, project))
-
+	// Deploy-only pipelines have no runner completion callback to wake them.
+	s.startDeployIfReady(context.WithoutCancel(ctx), run.ID)
 	return run, nil
 }
 
@@ -373,6 +374,7 @@ func (s *Server) startRunForRef(ctx context.Context, project *models.Project,
 	// in this process, and an empty user is not nobody: it is a user with an identity
 	// that belongs to nobody, which the database rightly refuses.
 	run, err := s.startRun(ctx, project, config, ref, source, jobs, userFrom(ctx))
+	if errors.Is(err, store.ErrAutomaticRunExists) { return nil }
 	if err != nil {
 		s.log.Warn("a run could not be started for this ref", "project", project.Path,
 			"ref", name, "error", err)
@@ -1472,7 +1474,7 @@ func (s *Server) handleJobProgress(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	if latest.FinishedAt != nil {
+	if latest.Status != store.JobRunning || latest.FinishedAt != nil {
 		s.writeJSON(w, r, http.StatusNoContent, nil)
 		return
 	}
@@ -1675,7 +1677,18 @@ func (s *Server) handleFinishJob(w http.ResponseWriter, r *http.Request) {
 	// anything has a log with nothing in it, and a page that can say only "failed"
 	// sends the reader somewhere else to find out why.
 	reason := strings.TrimSpace(req.Error)
-	if err := s.store.Pipelines().FinishJob(r.Context(), jobID, status, duration, reason); err != nil {
+	if err := s.store.Pipelines().FinishRunnerJob(r.Context(), jobID, integration.ID, job.StartedAt, status, duration, reason); err != nil {
+		if errors.Is(err, store.ErrJobNotActive) {
+			// Completion may have been committed before the previous HTTP response was lost.
+			current, readErr := s.store.Pipelines().JobByID(r.Context(), jobID)
+			if readErr == nil && current.Status == status && current.RunnerID != nil && *current.RunnerID == integration.ID &&
+				current.StartedAt != nil && job.StartedAt != nil && current.StartedAt.Equal(*job.StartedAt) {
+				s.writeJSON(w, r, http.StatusOK, map[string]any{"job_id": jobID, "status": status})
+				return
+			}
+			s.writeError(w, r, errBadRequest("job attempt is no longer active"))
+			return
+		}
 		s.writeError(w, r, err)
 		return
 	}

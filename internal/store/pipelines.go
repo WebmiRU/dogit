@@ -218,6 +218,18 @@ func (r *PipelineRepo) CreatePipelineWithCandidates(ctx context.Context, project
 		return nil, nil, fmt.Errorf("lock the project: %w", err)
 	}
 
+	// Automatic event replay may be processed by more than one core. Check under
+	// the same project lock as creation, not only in the caller.
+	if source == "push" || source == "tag" {
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pipelines WHERE project_id=$1 AND sha=$2 AND source=$3)`, projectID, sha, source).Scan(&exists); err != nil {
+			return nil, nil, err
+		}
+		if exists {
+			return nil, nil, ErrAutomaticRunExists
+		}
+	}
+
 	var iid int
 	if err := tx.QueryRow(ctx,
 		`SELECT coalesce(max(iid), 0) + 1 FROM pipelines WHERE project_id = $1`,
@@ -843,16 +855,38 @@ func (r *PipelineRepo) ClaimDeployJob(ctx context.Context, id int64) (bool, erro
 // which jobs those are.
 // ErrDeployNoLongerPending means a concurrent claimant or terminal transition won.
 var ErrDeployNoLongerPending = errors.New("deployment is no longer pending")
+var ErrJobNotActive = errors.New("job is no longer active")
+var ErrAutomaticRunExists = errors.New("automatic pipeline already exists")
 
 func (r *PipelineRepo) FinishJob(ctx context.Context, id int64, status string, duration time.Duration, reason string) error {
-	tag, err := r.s.pool.Exec(ctx, `
+	return r.finishJob(ctx, id, status, duration, reason, nil, nil)
+}
+
+// FinishRunnerJob fences a late completion using the assignment's owner and
+// start timestamp. The public runner API must never overwrite a terminal job.
+func (r *PipelineRepo) FinishRunnerJob(ctx context.Context, id int64, runner uuid.UUID, started *time.Time, status string, duration time.Duration, reason string) error {
+	return r.finishJob(ctx, id, status, duration, reason, &runner, started)
+}
+
+func (r *PipelineRepo) finishJob(ctx context.Context, id int64, status string, duration time.Duration, reason string, runner *uuid.UUID, started *time.Time) error {
+	tx, err := r.s.pool.Begin(ctx)
+	if err != nil { return err }
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `
 		UPDATE jobs SET status = $2, finished_at = now(), duration_ms = $3, error = $4
-		WHERE id = $1 AND ($2 <> $5 OR status = $6)`, id, status, duration.Milliseconds(), strings.TrimSpace(reason), JobSuperseded, JobPending)
-	if err != nil {
-		return fmt.Errorf("finish job: %w", err)
+		WHERE id = $1 AND status IN ($6, $7)
+		  AND ($2 <> $5 OR status = $6)
+		  AND ($8::uuid IS NULL OR (runner_id = $8 AND status = $7 AND started_at = $9))`,
+		id, status, duration.Milliseconds(), strings.TrimSpace(reason), JobSuperseded, JobPending, JobRunning, runner, started)
+	if err != nil { return fmt.Errorf("finish job: %w", err) }
+	if tag.RowsAffected() == 0 {
+		if status == JobSuperseded { return ErrDeployNoLongerPending }
+		return ErrJobNotActive
 	}
-	if status == JobSuperseded && tag.RowsAffected() == 0 {
-		return ErrDeployNoLongerPending
+	// Serialize finalization of sibling jobs. After waiting for this lock, the next
+	// statement sees the other transaction's committed completion as well as ours.
+	if _, err := tx.Exec(ctx, `SELECT id FROM pipelines WHERE id = (SELECT pipeline_id FROM jobs WHERE id = $1) FOR UPDATE`, id); err != nil {
+		return fmt.Errorf("lock pipeline completion: %w", err)
 	}
 
 	// A job that failed for good takes the rest of the run with it: the jobs after
@@ -872,7 +906,7 @@ func (r *PipelineRepo) FinishJob(ctx context.Context, id int64, status string, d
 		// A checked command may fail without stopping later stages. A stopped or lost
 		// runner always stops them, and a failed build always disqualifies its deploy,
 		// even when the rest of that stage was configured to continue.
-		if _, err := r.s.pool.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			UPDATE jobs AS later
 			SET status = $2, finished_at = now()
 			WHERE later.pipeline_id = (SELECT pipeline_id FROM jobs WHERE id = $1)
@@ -897,12 +931,12 @@ func (r *PipelineRepo) FinishJob(ctx context.Context, id int64, status string, d
 	// The pipeline is finished when nothing of its is still waiting. Both the
 	// pending and the running states count as waiting: a pipeline whose second job
 	// has not started is not over, however the first went.
-	if _, err := r.s.pool.Exec(ctx, `
+	if _, err := tx.Exec(ctx, `
 		UPDATE pipelines
 		SET finished_at = now(),
 		    status = CASE
 		      WHEN pipelines.status = $2 OR EXISTS (
-		          SELECT 1 FROM jobs j WHERE j.id = $1 AND j.status = $3
+		          SELECT 1 FROM jobs j WHERE j.pipeline_id = pipelines.id AND j.status = $3
 		      ) THEN $2
 		      WHEN EXISTS (
 		          SELECT 1 FROM jobs j
@@ -928,7 +962,7 @@ func (r *PipelineRepo) FinishJob(ctx context.Context, id int64, status string, d
 		PipelineSuccess, JobPending, JobRunning); err != nil {
 		return fmt.Errorf("finish pipeline: %w", err)
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 
@@ -1212,6 +1246,8 @@ func StageStatus(jobs []Job) string {
 			if !job.AllowFailure {
 				failed++
 			}
+		case JobCanceled, JobInterrupted, JobAbandoned:
+			failed++
 		case JobSkipped, JobRefused, JobSuperseded:
 			// Counted with the skipped, and for the same reason: work that did not
 			// happen is work that did not happen, whether a rule passed it over or a

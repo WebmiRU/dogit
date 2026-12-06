@@ -313,11 +313,13 @@ func (s *Server) carryOutDeploy(ctx context.Context, job *store.Job, run *store.
 
 	finish := func(status string, reason string) {
 		elapsed := time.Since(started)
-		if err := s.store.Pipelines().FinishJob(ctx, job.ID, status, elapsed, reason); err != nil {
+		finalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		if err := s.store.Pipelines().FinishJob(finalCtx, job.ID, status, elapsed, reason); err != nil {
 			s.log.Error("finish the deployment", "job_id", job.ID, "error", err)
 			return
 		}
-		s.reportDeployFinished(ctx, job, run, project, status, reason)
+		s.reportDeployFinished(finalCtx, job, run, project, status, reason)
 
 		// Then ask whether this run has another deployment waiting.
 		//
@@ -689,7 +691,7 @@ func (s *Server) pendingDeploy(ctx context.Context, pipelineID int64) (*store.Jo
 			if job.Stage == "build" || (!job.AllowFailure && job.BreakOnError) {
 				failed = true
 		}
-		case store.JobCanceled, store.JobInterrupted:
+		case store.JobCanceled, store.JobInterrupted, store.JobAbandoned:
 			failed = true
 		}
 	}

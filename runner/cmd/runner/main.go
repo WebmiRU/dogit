@@ -349,10 +349,7 @@ func manifest() map[string]any {
 			},
 			{
 				"key": "keep_checkout", "label": "Keep working copies", "type": "bool", "default": true,
-				"description": "Leave each project's checkout in place between jobs, so the next job " +
-					"of the same project fetches one commit instead of the whole history. Turn it off " +
-					"to keep the disk from growing with the number of projects, at the price of a wait " +
-					"on every build.",
+				"description": "Retain isolated job checkouts for debugging. Turn off to remove them after each job.",
 			},
 		},
 	}
@@ -457,8 +454,21 @@ func runJob(ctx context.Context, cfg *config, client *core.Client, answer core.C
 		}
 	}
 
-	executor := jobs.New(cfg.workspace, "", time.Duration(module.JobTimeout.Load()), client,
-		module.KeepCheckout.Load())
+	// Each execution owns its checkout, including retries of the same job. Never
+	// allow a parallel build to reset another build's Git worktree.
+	keepCheckout := module.KeepCheckout.Load()
+	workspace, err := os.MkdirTemp(cfg.workspace, fmt.Sprintf("job-%d-", job.ID))
+	if err != nil {
+		if finishErr := client.FinishJob(context.WithoutCancel(ctx), job.ID, jobs.StatusFailed, time.Since(started), "create isolated workspace: "+err.Error()); finishErr != nil {
+			log.Printf("runner: report workspace failure: %v", finishErr)
+		}
+		return
+	}
+	if !keepCheckout {
+		defer os.RemoveAll(workspace)
+	}
+	// The executor must retain the checkout until BuildKit has consumed it.
+	executor := jobs.New(workspace, "", timeout, client, true)
 	finish := func(status, reason string) {
 		if err := client.FinishJob(context.WithoutCancel(ctx), job.ID, status,
 			time.Since(started), reason); err != nil {
@@ -487,7 +497,7 @@ func runJob(ctx context.Context, cfg *config, client *core.Client, answer core.C
 		}
 		return
 	}
-	if err := buildImage(workCtx, cfg, client, job, claimed, credential); err != nil {
+	if err := buildImage(workCtx, cfg, client, job, claimed, credential, workspace); err != nil {
 		log.Printf("runner: job %d: build failed: %s", job.ID, err)
 		reason := "the image this job builds did not build: " + err.Error()
 		if scriptFailed {
@@ -514,7 +524,7 @@ func runJob(ctx context.Context, cfg *config, client *core.Client, answer core.C
 // tag is a dangling manifest in a registry, and the deploy side addresses images by digest,
 // so a build nobody can name is a build nobody can deploy.
 func buildImage(ctx context.Context, cfg *config, client *core.Client, job *jobs.Job,
-	claimed *core.Job, credential *builder.Credentials) error {
+	claimed *core.Job, credential *builder.Credentials, workspace string) error {
 	build := claimed.Build
 
 	contextDir := "."
@@ -594,7 +604,7 @@ func buildImage(ctx context.Context, cfg *config, client *core.Client, job *jobs
 	noCache, _ := build["no_cache"].(bool)
 	currentPhase := buildPhase
 	result, err := built.Build(ctx, builder.Request{
-		ContextDir: filepath.Join(jobs.Directory(cfg.workspace, job.ProjectPath), contextDir),
+		ContextDir: filepath.Join(jobs.Directory(workspace, job.ProjectPath), contextDir),
 		Dockerfile: filepath.ToSlash(filepath.Clean(dockerfile)),
 		NoCache:    noCache,
 		Target:     stringOf(build, "target"),
