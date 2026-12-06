@@ -473,6 +473,39 @@ func namedBuildImage(base string, job *store.Job) (string, error) {
 	return base + "/" + suffix, nil
 }
 
+// validateNamedJobImages checks the final names, after CI variables and automatic
+// names have been resolved. Two outputs must not overwrite one repository/tag.
+func validateNamedJobImages(base string, jobs []store.Job) error {
+	seen := map[string]string{}
+	for i := range jobs {
+		job := &jobs[i]
+		output, _ := job.Build["__dogit_output_name"].(string)
+		if output == "" {
+			continue
+		}
+		image, err := namedBuildImage(base, job)
+		if err != nil {
+			return err
+		}
+		if previous, ok := seen[image]; ok {
+			return errBadRequestf("build outputs %q and %q use the same image %q", previous, output, image)
+		}
+		seen[image] = output
+	}
+	return nil
+}
+
+func (s *Server) validatePipelineImageNames(ctx context.Context, base string, job *store.Job) error {
+	if asString(job.Build["__dogit_output_name"]) == "" || job.PipelineID == 0 {
+		return nil
+	}
+	jobs, err := s.store.Pipelines().JobsOfPipeline(ctx, job.PipelineID)
+	if err != nil {
+		return err
+	}
+	return validateNamedJobImages(base, jobs)
+}
+
 // variablesFor is what a run's scripts are told about the run itself.
 //
 // Written here rather than in the runner because the runner is told the answer, not
@@ -1053,12 +1086,20 @@ func (s *Server) pushRegistryFor(ctx context.Context, project *models.Project,
 		}
 	}
 	if place != "" {
-		if module, err := s.deployModuleForPlace(ctx, project, place, moduleName); err == nil && module != nil {
+		module, err := s.deployModuleForPlace(ctx, project, place, moduleName)
+		if asString(job.Build["__dogit_output_name"]) != "" && (err != nil || module == nil) {
+			return nil, errBadRequestf("cannot resolve deployment place %q: %v", place, err)
+		}
+		if err == nil && module != nil {
 
 			// A place with no registry of its own pulls from the instance's own registry, which
 			// is the address the image carries rather than a configured one — so there is
 			// nothing to match on and the fallback below is the right answer.
-			if address := s.placesRegistry(ctx, project, module, place, nil); address != "" {
+			address := s.placesRegistry(ctx, project, module, place, nil)
+			if address == "" && asString(job.Build["__dogit_output_name"]) != "" {
+				return nil, errBadRequestf("deployment place %q has no registry chosen", place)
+			}
+			if address != "" {
 				if registry, _, err := s.registryServing(ctx, address); err == nil {
 					return &pushTarget{module: registry}, nil
 				} else if !errors.Is(err, store.ErrNotFound) {
@@ -1184,7 +1225,7 @@ func (s *Server) registryCredentialsFor(r *http.Request, job *store.Job) (map[st
 		return nil, err
 	}
 
-	settings, err := s.store.Integrations().SettingsFor(r.Context(), registry.ID, nil, &project.ID, registry.Capabilities.Settings)
+	settings, err := s.store.Integrations().SettingsFor(r.Context(), registry.ID, project.GroupID, &project.ID, registry.Capabilities.Settings)
 	if err != nil {
 		return nil, err
 	}
@@ -1229,7 +1270,11 @@ func (s *Server) registryCredentialsFor(r *http.Request, job *store.Job) (map[st
 	if output != "" {
 		base = imageNameFor(template, project.Path, "")
 	}
-	image, err := namedBuildImage(registryHost(address)+"/"+base, job)
+	fullBase := registryHost(address) + "/" + base
+	if err := s.validatePipelineImageNames(r.Context(), fullBase, job); err != nil {
+		return nil, err
+	}
+	image, err := namedBuildImage(fullBase, job)
 	if err != nil {
 		return nil, err
 	}
