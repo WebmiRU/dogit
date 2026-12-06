@@ -44,5 +44,33 @@ class DiscoveryTests(unittest.TestCase):
             update.discover(items)
 
 
+class RegistryLaunchTests(unittest.TestCase):
+    def test_preserve_registration_wrapper(self):
+        script = 'export DOGIT_MODULE_TOKEN="$(cat /state/.registration-token)"\nexec /module-registry'
+        old = {"name": "module", "image": "yudole/dogit-module-registry:fixes2",
+               "command": ["/bin/sh", "-ec"], "args": [script]}
+        patch = update.module_launch_patch(old, "module-registry")
+        self.assertEqual(patch["command"], ["/bin/sh", "-ec"])
+        self.assertEqual(patch["args"], [script.replace("exec /module-registry", "exec /usr/local/bin/module-registry")])
+
+        current = deployment("dogit-module-registry",
+                             {**old, "image": "dogit-local/app:new",
+                              "command": ["/usr/local/bin/module-registry"]})
+        current["metadata"]["uid"] = "deployment-id"
+        historical = deployment("old", old)
+        historical["metadata"]["ownerReferences"] = [
+            {"uid": "deployment-id", "kind": "Deployment", "controller": True}]
+        historical["metadata"]["annotations"] = {"deployment.kubernetes.io/revision": "3"}
+        self.assertEqual(update.registry_launch_recovery(current, [historical]),
+                         {"name": "module", **patch})
+        historical["metadata"]["ownerReferences"][0]["uid"] = "unrelated"
+        self.assertIsNone(update.registry_launch_recovery(current, [historical]))
+
+    def test_direct_command_preserves_flags(self):
+        self.assertEqual(update.module_launch_patch({"command": ["/module-registry"], "args": ["--listen", ":8091"]},
+                                                   "module-registry"),
+                         {"command": ["/usr/local/bin/module-registry"], "args": ["--listen", ":8091"]})
+
+
 if __name__ == "__main__":
     unittest.main()
