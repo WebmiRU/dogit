@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -78,6 +79,79 @@ def module_alias(deployment, container):
                 or module_binary(container) == binary):
             return binary
     return None
+
+
+def module_launch_patch(container, binary):
+    """Keep shell startup logic (including registration-token loading)."""
+    command = container.get("command") or []
+    arguments = container.get("args") or []
+    executable = "/usr/local/bin/" + binary
+
+    def rewrite(value):
+        # Dedicated images sometimes install the module binary at /module-registry.
+        # Keep the wrapper and its arguments, only normalize the binary location.
+        return re.sub(r"(?<![\\w/.-])(?:/app/|/)?"
+                      + re.escape(binary) + r"(?![\\w/.-])", executable, value)
+
+    if command and command[0].rsplit("/", 1)[-1] in ("sh", "bash", "ash"):
+        if command[0].rsplit("/", 1)[-1] == "bash":
+            raise ValueError(f"{binary}: bash wrapper needs manual review (shared image has sh).")
+        if not any(binary in value for value in command[1:] + arguments):
+            raise ValueError(f"{binary}: shell wrapper has no recognizable executable; inspect before updating.")
+        return {"command": ["/bin/sh"] + [rewrite(value) for value in command[1:]],
+                "args": [rewrite(value) for value in arguments]}
+    if command and command[0].rsplit("/", 1)[-1] != binary:
+        raise ValueError(f"{binary}: unrecognized startup command; inspect before updating.")
+    # A dedicated image's implicit ENTRYPOINT is not inherited by the app image.
+    return {"command": [executable], "args": arguments}
+
+
+def check_stable(kube, deployment, timeout=60, stable=20):
+    """Require the current Deployment's replicas to stay ready without restarting."""
+    deadline = time.monotonic() + timeout
+    since = None
+    previous = None
+    while time.monotonic() < deadline:
+        current = json.loads(run(*kube, "get", "deployment", deployment, "-o", "json", capture=True))
+        selector = current["spec"]["selector"]
+        labels = selector.get("matchLabels", {})
+        if not labels or selector.get("matchExpressions"):
+            raise ValueError(f"{deployment}: unsupported selector for stability check.")
+        query = ",".join(f"{key}={value}" for key, value in labels.items())
+        pods = json.loads(run(*kube, "get", "pods", "-l", query, "-o", "json", capture=True))["items"]
+        desired = current["spec"].get("replicas", 1)
+        active = [p for p in pods if not p["metadata"].get("deletionTimestamp")]
+        healthy = len(active) == desired
+        signature = []
+        failures = []
+        for p in active:
+            statuses = p.get("status", {}).get("containerStatuses", [])
+            expected = {c["name"] for c in p["spec"]["containers"]}
+            if {c["name"] for c in statuses} != expected:
+                healthy = False
+            for c in statuses:
+                state = c.get("state", {})
+                if not c.get("ready") or "running" not in state:
+                    healthy = False
+                reason = state.get("waiting", {}).get("reason") or state.get("terminated", {}).get("reason")
+                if reason:
+                    failures.append(f"{p['metadata']['name']}/{c['name']}: {reason}")
+                signature.append((p["metadata"]["uid"], c["name"], c.get("restartCount", 0)))
+        signature = sorted(signature)
+        now = time.monotonic()
+        if healthy:
+            if signature != previous or since is None:
+                since = now
+            if now - since >= stable:
+                print(f"{deployment}: all containers stayed ready for {stable}s", flush=True)
+                return
+        else:
+            since = None
+            if failures:
+                print(f"{deployment}: " + "; ".join(failures), flush=True)
+        previous = signature
+        time.sleep(3)
+    raise ValueError(f"{deployment}: containers did not remain ready; inspect kubectl logs.")
 
 
 def discover(deployments):
@@ -297,7 +371,7 @@ def main():
                 container = next(c for c in pod[field] if c["name"] == entry["name"])
                 binary = module_alias(name, container)
                 if binary:
-                    entry["command"] = ["/usr/local/bin/" + binary]
+                    entry.update(module_launch_patch(container, binary))
             if entries:
                 patch[field] = entries
         if sum(len(entries) for entries in patch.values()) != len(targets[name]):
@@ -314,6 +388,10 @@ def main():
         for c, role in targets[name].items():
             if actual.get(c) != (pinned[role], policy):
                 raise ValueError(f"{name}/{c}: image was changed by another controller.")
+    # A rollout can briefly pass before a process crashes. Check every updated
+    # Deployment again after the full rollout rather than claiming success.
+    for name in ordered:
+        check_stable(kube, name)
     run(*kube, "get", "pods", "-o", "wide")
     print("Dogit image update complete. Test the site in the browser.", flush=True)
 
