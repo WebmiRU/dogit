@@ -46,7 +46,11 @@ func (s *Server) writtenRegistryCredentials(ctx context.Context, project *models
 	}
 
 	address := strings.TrimRight(reg.URL, "/")
-	image, err := namedBuildImage(registryHost(address)+"/"+imageNameFor("{{group}}/{{project}}", project.Path, jobRef(job)), job)
+	base := registryHost(address) + "/" + imageNameFor("{{group}}/{{project}}", project.Path, jobRef(job))
+	if err := s.validatePipelineImageNames(ctx, base, job); err != nil {
+		return nil, err
+	}
+	image, err := namedBuildImage(base, job)
 	if err != nil {
 		return nil, err
 	}
