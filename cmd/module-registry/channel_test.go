@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -98,8 +99,12 @@ func TestAQuestionWithNoImageIsRefused(t *testing.T) {
 func TestARefusedPullNeverReachesTheRegistry(t *testing.T) {
 	asked := 0
 	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked++
 		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/resolve") {
+			_, _ = w.Write([]byte(`{"project":"grp/prj"}`))
+			return
+		}
+		asked++
 		_, _ = w.Write([]byte(`{"allowed":false,"reason":"this project may not pull"}`))
 	}))
 	defer core.Close()
@@ -116,7 +121,7 @@ func TestARefusedPullNeverReachesTheRegistry(t *testing.T) {
 
 	reg := &registry{core: &coreClient{baseURL: core.URL, token: "module-token"}}
 
-	_, refusal := reg.resolveTag(context.Background(), "grp", "grp/prj", "v1", "pull-token")
+	_, refusal := reg.resolveTag(context.Background(), "grp/prj", "grp/prj", "v1", "pull-token")
 	if refusal == nil {
 		t.Fatal("a pull that was not allowed was answered")
 	}
@@ -135,8 +140,12 @@ func TestARefusedPullNeverReachesTheRegistry(t *testing.T) {
 // field the caller reads and the one it pins with. Two names for one value exist so that an older
 // caller reading either of them is not broken, and they must not be able to disagree.
 func TestAResolvedTagIsOneDigestWrittenTwice(t *testing.T) {
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/resolve") {
+			_, _ = w.Write([]byte(`{"project":"grp/prj"}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"allowed":true}`))
 	}))
 	defer core.Close()
@@ -153,7 +162,7 @@ func TestAResolvedTagIsOneDigestWrittenTwice(t *testing.T) {
 
 	reg := &registry{core: &coreClient{baseURL: core.URL, token: "module-token"}}
 
-	answer, refusal := reg.resolveTag(context.Background(), "grp", "grp/prj", "v1", "pull-token")
+	answer, refusal := reg.resolveTag(context.Background(), "grp/prj", "grp/prj", "v1", "pull-token")
 	if refusal != nil {
 		t.Fatalf("a tag the registry holds was refused: %s", refusal.reason)
 	}
@@ -172,7 +181,11 @@ func TestAResolvedTagIsOneDigestWrittenTwice(t *testing.T) {
 // digest. The whole point of resolving is to pin, and a pin to nothing is a deploy that silently
 // used a tag.
 func TestAQuietRegistryIsNotAnsweredWithNothing(t *testing.T) {
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/resolve") {
+			_, _ = w.Write([]byte(`{"project":"grp/prj"}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"allowed":true}`))
 	}))
 	defer core.Close()
@@ -189,7 +202,7 @@ func TestAQuietRegistryIsNotAnsweredWithNothing(t *testing.T) {
 
 	reg := &registry{core: &coreClient{baseURL: core.URL, token: "module-token"}}
 
-	answer, refusal := reg.resolveTag(context.Background(), "grp", "grp/prj", "v1", "pull-token")
+	answer, refusal := reg.resolveTag(context.Background(), "grp/prj", "grp/prj", "v1", "pull-token")
 	if refusal == nil {
 		t.Fatalf("a registry that did not say a digest was answered with %+v", answer)
 	}
@@ -220,5 +233,22 @@ func TestTheChallengeNamesTheAddressClientsCanReach(t *testing.T) {
 func TestOneAddressMeansTheInternalOne(t *testing.T) {
 	if got := clientEndpoint("http://module-registry:8091", ""); got != "http://module-registry:8091" {
 		t.Errorf("with no public address the client was sent to %q", got)
+	}
+}
+
+func TestTagResolutionRejectsAnotherProjectsImage(t *testing.T) {
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/resolve") {
+			t.Error("authorization must not proceed after an ownership mismatch")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte(`{"project":"other/project"}`))
+	}))
+	defer core.Close()
+	reg := &registry{core: &coreClient{baseURL: core.URL, token: "module-token"}}
+	_, refusal := reg.resolveTag(context.Background(), "my/project", "other/project/api", "v1", "pull-token")
+	if refusal == nil || refusal.status != http.StatusForbidden {
+		t.Fatalf("cross-project tag lookup was not refused: %+v", refusal)
 	}
 }

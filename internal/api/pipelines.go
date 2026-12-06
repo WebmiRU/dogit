@@ -449,11 +449,61 @@ func expandBuild(build map[string]any, variables map[string]string) map[string]a
 func imageNameForJob(job *store.Job, credentials map[string]any) string {
 	if job != nil {
 		if name, ok := job.Build["image"].(string); ok && strings.TrimSpace(name) != "" {
-			return name
+			return strings.TrimSpace(name)
 		}
 	}
 	name, _ := credentials["image"].(string)
 	return strings.TrimSpace(name)
+}
+
+// namedBuildImage picks one image per output, without requiring the project to
+// hard-code the host of the registry it inherits.
+func namedBuildImage(base string, job *store.Job) (string, error) {
+	if name, ok := job.Build["image"].(string); ok && strings.TrimSpace(name) != "" {
+		return strings.TrimSpace(name), nil
+	}
+	output, _ := job.Build["__dogit_output_name"].(string)
+	if output == "" {
+		return base, nil
+	}
+	suffix := strings.ToLower(strings.ReplaceAll(output, "_", "-"))
+	if !validImageComponent(suffix) {
+		return "", errBadRequestf("build output %q needs a valid Docker repository component or an explicit image", output)
+	}
+	return base + "/" + suffix, nil
+}
+
+// validateNamedJobImages checks the final names, after CI variables and automatic
+// names have been resolved. Two outputs must not overwrite one repository/tag.
+func validateNamedJobImages(base string, jobs []store.Job) error {
+	seen := map[string]string{}
+	for i := range jobs {
+		job := &jobs[i]
+		output, _ := job.Build["__dogit_output_name"].(string)
+		if output == "" {
+			continue
+		}
+		image, err := namedBuildImage(base, job)
+		if err != nil {
+			return err
+		}
+		if previous, ok := seen[image]; ok {
+			return errBadRequestf("build outputs %q and %q use the same image %q", previous, output, image)
+		}
+		seen[image] = output
+	}
+	return nil
+}
+
+func (s *Server) validatePipelineImageNames(ctx context.Context, base string, job *store.Job) error {
+	if asString(job.Build["__dogit_output_name"]) == "" || job.PipelineID == 0 {
+		return nil
+	}
+	jobs, err := s.store.Pipelines().JobsOfPipeline(ctx, job.PipelineID)
+	if err != nil {
+		return err
+	}
+	return validateNamedJobImages(base, jobs)
 }
 
 // variablesFor is what a run's scripts are told about the run itself.
@@ -940,6 +990,7 @@ func (s *Server) handleClaimJob(w http.ResponseWriter, r *http.Request) {
 				s.log.Warn("record what a job produces", "job", job.ID, "error", err)
 			}
 		}
+		answer["job"] = s.runnerJobView(r, job)
 	}
 
 	// Where the logs go: object storage, not a file on the machine that ran the
@@ -1013,14 +1064,43 @@ func (s *Server) pushRegistryFor(ctx context.Context, project *models.Project,
 	job *store.Job) (*pushTarget, error) {
 
 	place := strings.TrimSpace(asString(job.Deploy["Target"]))
+	moduleName := strings.TrimSpace(asString(job.Deploy["Module"]))
+	// A build job has no Deploy payload of its own. For a single-target named
+	// pipeline, use its actual deploy job to select the inherited registry.
+	// Keep the existing default behavior for build-only or multi-target runs.
+	if place == "" && job.PipelineID != 0 && asString(job.Build["__dogit_output_name"]) != "" {
+		jobs, err := s.store.Pipelines().JobsOfPipeline(ctx, job.PipelineID)
+		if err != nil {
+			return nil, err
+		}
+		for _, other := range jobs {
+			target := strings.TrimSpace(asString(other.Deploy["Target"]))
+			if target == "" {
+				continue
+			}
+			kind := strings.TrimSpace(asString(other.Deploy["Module"]))
+			if place != "" && (place != target || moduleName != kind) {
+				place, moduleName = "", ""
+				break
+			}
+			place, moduleName = target, kind
+		}
+	}
 	if place != "" {
-		if module, err := s.deployModuleForPlace(ctx, project, place,
-			strings.TrimSpace(asString(job.Deploy["Module"]))); err == nil && module != nil {
+		module, err := s.deployModuleForPlace(ctx, project, place, moduleName)
+		if asString(job.Build["__dogit_output_name"]) != "" && (err != nil || module == nil) {
+			return nil, errBadRequestf("cannot resolve deployment place %q: %v", place, err)
+		}
+		if err == nil && module != nil {
 
 			// A place with no registry of its own pulls from the instance's own registry, which
 			// is the address the image carries rather than a configured one — so there is
 			// nothing to match on and the fallback below is the right answer.
-			if address := s.placesRegistry(ctx, project, module, place, nil); address != "" {
+			address := s.placesRegistry(ctx, project, module, place, nil)
+			if address == "" && asString(job.Build["__dogit_output_name"]) != "" {
+				return nil, errBadRequestf("deployment place %q has no registry chosen", place)
+			}
+			if address != "" {
 				if registry, _, err := s.registryServing(ctx, address); err == nil {
 					return &pushTarget{module: registry}, nil
 				} else if !errors.Is(err, store.ErrNotFound) {
@@ -1146,13 +1226,23 @@ func (s *Server) registryCredentialsFor(r *http.Request, job *store.Job) (map[st
 		return nil, err
 	}
 
-	settings, err := s.store.Integrations().SettingsFor(r.Context(), registry.ID, nil, &project.ID, registry.Capabilities.Settings)
+	settings, err := s.store.Integrations().SettingsFor(r.Context(), registry.ID, project.GroupID, &project.ID, registry.Capabilities.Settings)
 	if err != nil {
 		return nil, err
 	}
 
+	// The registry resolves ownership from the instance naming rule. A named
+	// output must be generated from that same rule, not a local override.
+	namingSettings := settings
+	output, _ := job.Build["__dogit_output_name"].(string)
+	if output != "" {
+		namingSettings, err = s.store.Integrations().SettingsFor(r.Context(), registry.ID, nil, nil, registry.Capabilities.Settings)
+		if err != nil {
+			return nil, err
+		}
+	}
 	template := ""
-	if raw, ok := settings["image_name_template"]; ok {
+	if raw, ok := namingSettings["image_name_template"]; ok {
 		_ = json.Unmarshal(raw, &template)
 	}
 	if template == "" {
@@ -1177,6 +1267,35 @@ func (s *Server) registryCredentialsFor(r *http.Request, job *store.Job) (map[st
 		address, _ = modulehost.BaseURL(s.cfg.PublicHost, registry.Capabilities.Routing)
 	}
 
+	base := imageNameFor(template, project.Path, jobRef(job))
+	if output != "" {
+		base = imageNameFor(template, project.Path, "")
+	}
+	fullBase := registryHost(address) + "/" + base
+	if err := s.validatePipelineImageNames(r.Context(), fullBase, job); err != nil {
+		return nil, err
+	}
+	image, err := namedBuildImage(fullBase, job)
+	if err != nil {
+		return nil, err
+	}
+	if output != "" {
+		name, ok := strings.CutPrefix(image, registryHost(address)+"/")
+		if !ok {
+			return nil, errBadRequestf("build output %q must use the selected registry %s", output, registryHost(address))
+		}
+		projects, err := s.store.Projects().ListAll(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		paths := make([]string, 0, len(projects))
+		for _, candidate := range projects {
+			paths = append(paths, candidate.Path)
+		}
+		if registryImageOwner(template, name, paths) != project.Path {
+			return nil, errBadRequestf("build output %q has an image outside this project's registry namespace, or its ownership is ambiguous: %s", output, name)
+		}
+	}
 	return map[string]any{
 		"url":          strings.TrimRight(address, "/"),
 		"internal_url": strings.TrimRight(registry.Endpoint, "/"),
@@ -1184,7 +1303,7 @@ func (s *Server) registryCredentialsFor(r *http.Request, job *store.Job) (map[st
 		// push to. A bare name is Docker Hub's: docker reads everything before the
 		// first slash as a registry, and an unqualified name means the public one,
 		// whatever the client happens to be logged in to.
-		"image":      registryHost(address) + "/" + imageNameFor(template, project.Path, jobRef(job)),
+		"image":      image,
 		"token":      token,
 		"expires_in": int((2 * time.Hour).Seconds()),
 	}, nil

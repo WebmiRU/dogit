@@ -317,8 +317,10 @@ func parseMapStageDefinitions(raw []*yaml.Node) (*Config, error) {
 				if len(build) == 0 {
 					return nil, fmt.Errorf("stages.build.%s is empty", outputName)
 				}
-				if _, ok := build["image"]; !ok {
-					return nil, fmt.Errorf("stages.build.%s must declare image", outputName)
+				if value, exists := build["image"]; exists {
+					if image, ok := value.(string); !ok || strings.TrimSpace(image) == "" {
+						return nil, fmt.Errorf("stages.build.%s.image must be a non-empty string", outputName)
+					}
 				}
 				spec.BuildOutputs = append(spec.BuildOutputs, BuildOutputSpec{Name: outputName, Build: build})
 			}
