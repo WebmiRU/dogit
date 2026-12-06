@@ -242,3 +242,34 @@ func TestPhaseForBuildOutputDoesNotCloseAnotherImage(t *testing.T) {
 		t.Fatalf("phase for web = %q, want push:web", got)
 	}
 }
+
+
+func TestInterruptedStreamDoesNotInventFinishedPhases(t *testing.T) {
+	memory := newPhaseMemory()
+	memory.note(lineOf("rollout", "0 of 2 ready"), "rollout", false)
+	memory.note(lineOf("retire", "2 old pods"), "retire", false)
+	failed := lineOf("post", "smoke test failed")
+	failed["failed"] = true
+	memory.note(failed, "post", false)
+	if got := memory.settle(false); len(got) != 0 {
+		t.Fatalf("interrupted stream produced completion events: %v", got)
+	}
+	if len(memory.open) != 0 || memory.lines["rollout"]["finished"] == true ||
+		memory.lines["retire"]["finished"] == true || memory.lines["post"]["failed"] != true {
+		t.Fatalf("incorrect settled memory: %+v", memory)
+	}
+}
+
+func TestSuccessDoesNotConfirmUnobservedRetirementOrBuild(t *testing.T) {
+	memory := newPhaseMemory()
+	memory.note(lineOf("build:api", "building"), "build:api", false)
+	memory.note(lineOf("retire", "old pods remain"), "retire", false)
+	memory.note(lineOf("post", "smoke test"), "post", false)
+	if got := memory.settle(true); len(got) != 1 || got[0]["phase"] != "post" {
+		t.Fatalf("unexpected completion events: %v", got)
+	}
+	if len(memory.open) != 0 || memory.lines["retire"]["finished"] == true ||
+		memory.lines["build:api"]["finished"] == true {
+		t.Fatalf("unverified work was marked successful: %+v", memory)
+	}
+}

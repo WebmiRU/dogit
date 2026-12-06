@@ -561,13 +561,14 @@ func (s *Server) supersedeDeploy(ctx context.Context, one queuedDeploy, place de
 		destination = "its target"
 	}
 	reason := fmt.Sprintf("a newer deployment candidate replaced this one for %s", destination)
-	s.writeDeployInfo(ctx, job, "This deployment was overtaken: "+reason+
-		". It will not be used as a fallback if the newer candidate fails. Nothing was deployed.\n")
-
 	if err := s.store.Pipelines().FinishJob(ctx, job.ID, store.JobSuperseded, 0, reason); err != nil {
-		s.log.Error("finish the superseded deployment", "job_id", job.ID, "error", err)
+		if !errors.Is(err, store.ErrDeployNoLongerPending) {
+			s.log.Error("finish the superseded deployment", "job_id", job.ID, "error", err)
+		}
 		return
 	}
+	s.writeDeployInfo(ctx, job, "This deployment was overtaken: "+reason+
+		". It will not be used as a fallback if the newer candidate fails. Nothing was deployed.\n")
 
 	run, err := s.store.Pipelines().PipelineByID(ctx, one.pipelineID)
 	if err != nil {

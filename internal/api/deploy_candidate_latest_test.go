@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/ewolf/dogit/internal/dbtest"
@@ -45,6 +46,11 @@ func TestNewestCandidateOvertakesEveryPendingStepBeforeItsBuildFinishes(t *testi
 	claimed, err := st.Pipelines().ClaimDeployJob(ctx, firstJobs[1].ID)
 	if err != nil || !claimed {
 		t.Fatalf("mark the first rollout active: claimed=%v error=%v", claimed, err)
+	}
+
+	// Model a supersede worker that read pending just before a claimant won.
+	if err := st.Pipelines().FinishJob(ctx, firstJobs[1].ID, store.JobSuperseded, 0, "late replacement"); !errors.Is(err, store.ErrDeployNoLongerPending) {
+		t.Fatalf("supersede must reject a claimed deployment, got %v", err)
 	}
 
 	newJobs := []store.Job{

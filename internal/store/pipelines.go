@@ -841,12 +841,18 @@ func (r *PipelineRepo) ClaimDeployJob(ctx context.Context, id int64) (bool, erro
 // The status is taken from the runner rather than deduced: a job that let the
 // script fail but was allowed to fail is a success, and only the runner knows
 // which jobs those are.
+// ErrDeployNoLongerPending means a concurrent claimant or terminal transition won.
+var ErrDeployNoLongerPending = errors.New("deployment is no longer pending")
+
 func (r *PipelineRepo) FinishJob(ctx context.Context, id int64, status string, duration time.Duration, reason string) error {
-	_, err := r.s.pool.Exec(ctx, `
+	tag, err := r.s.pool.Exec(ctx, `
 		UPDATE jobs SET status = $2, finished_at = now(), duration_ms = $3, error = $4
-		WHERE id = $1`, id, status, duration.Milliseconds(), strings.TrimSpace(reason))
+		WHERE id = $1 AND ($2 <> $5 OR status = $6)`, id, status, duration.Milliseconds(), strings.TrimSpace(reason), JobSuperseded, JobPending)
 	if err != nil {
 		return fmt.Errorf("finish job: %w", err)
+	}
+	if status == JobSuperseded && tag.RowsAffected() == 0 {
+		return ErrDeployNoLongerPending
 	}
 
 	// A job that failed for good takes the rest of the run with it: the jobs after

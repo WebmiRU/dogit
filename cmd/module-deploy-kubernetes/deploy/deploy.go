@@ -269,6 +269,7 @@ type KnownImage struct {
 // know any.
 func ClosingPhases(report func(Progress)) func(Progress) {
 	last := ""
+	lastClosed := false
 	return func(progress Progress) {
 		// A rolling update brings the new pods up and sends the old ones away at the
 		// same time, so retiring does not follow rolling — it overlaps it. Closing one
@@ -280,11 +281,12 @@ func ClosingPhases(report func(Progress)) func(Progress) {
 			return
 		}
 
-		if progress.Phase != "" && last != "" && progress.Phase != last && last != StepRetire {
+		if !progress.Failed && !lastClosed && progress.Phase != "" && last != "" && progress.Phase != last && last != StepRetire {
 			report(Progress{Phase: last, Message: "finished", Finished: true})
 		}
 		if progress.Phase != "" {
 			last = progress.Phase
+			lastClosed = progress.Finished || progress.Failed
 		}
 		report(progress)
 	}
@@ -472,6 +474,7 @@ func (d *Deployer) Run(ctx context.Context, request Request) (Deployment, error)
 			rollouts = []RolloutTarget{{Workload: request.Rollout, Image: request.Image}}
 		}
 		wantedTotal, readyTotal, retiredTotal := 0, 0, 0
+		retireVerified := len(rollouts) > 0
 		for index, target := range rollouts {
 			rolloutRequest := request
 			rolloutRequest.Rollout = target.Workload
@@ -506,7 +509,9 @@ func (d *Deployer) Run(ctx context.Context, request Request) (Deployment, error)
 			wanted, ready, retired := counted()
 			if final, countErr := d.client.Counts(ctx, rolloutRequest.Namespace,
 				rolloutRequest.Rollout, rolloutRequest.Image); countErr == nil {
-				wanted, ready = final.Desired, final.Ready
+				wanted, ready, retired = final.Desired, final.Ready, final.OldUp
+			} else {
+				retireVerified = false
 			}
 			wantedTotal += wanted
 			readyTotal += ready
@@ -537,6 +542,12 @@ func (d *Deployer) Run(ctx context.Context, request Request) (Deployment, error)
 				Phase: StepRollout, Ready: ready, Desired: wanted, Message: message,
 				Finished: index == len(rollouts)-1,
 			})
+		}
+		// A zero from one workload is not completion of the entire drain.
+		if retireVerified && retiredTotal == 0 {
+			request.report(Progress{Phase: StepRetire, Message: "all workloads have no old pods remaining", Finished: true})
+		} else if len(rollouts) > 0 {
+			request.report(Progress{Phase: StepRetire, Message: "retirement of all old pods was not confirmed", Retiring: retiredTotal})
 		}
 	}
 
@@ -1159,7 +1170,6 @@ func (d *Deployer) watchRollout(ctx context.Context, request Request) (func(), f
 		// number the rollout line was not reporting, and the rollout line repeated
 		// itself to match.
 		lastReady, lastOld, lastReadyDesired := -1, -1, -1
-		retireClosed := false
 
 		_ = d.client.WatchCounts(child, request.Namespace, request.Rollout, request.Image,
 			func(counts k8s.RolloutCounts) {
@@ -1206,14 +1216,9 @@ func (d *Deployer) watchRollout(ctx context.Context, request Request) (func(), f
 					})
 					return
 				}
-				if retireClosed {
-					return
-				}
-				retireClosed = true
 				request.Progress(Progress{
-					Phase:    StepRetire,
-					Message:  fmt.Sprintf("%s: the old pods are gone", request.Rollout),
-					Finished: true,
+					Phase: StepRetire,
+					Message: fmt.Sprintf("%s: no old pods observed", request.Rollout),
 				})
 			})
 	}()

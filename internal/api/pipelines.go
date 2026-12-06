@@ -1738,6 +1738,10 @@ func (s *Server) handleFinishJob(w http.ResponseWriter, r *http.Request) {
 			if place.place != "" {
 				closing["deployment"] = record
 			}
+			if status == store.JobCanceled {
+				closing["finished"] = false
+				closing["message"] = "the job was canceled before completion was confirmed"
+			}
 			if status == store.JobFailed {
 				closing["failed"] = true
 				if reason != "" {

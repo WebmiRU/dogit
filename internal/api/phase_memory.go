@@ -34,7 +34,8 @@ func (m *phaseMemory) note(payload map[string]any, phase string, finished bool) 
 		if _, named := m.lines[phase]; !named {
 			m.said = append(m.said, phase)
 		}
-		if finished {
+		failed, _ := payload["failed"].(bool)
+		if finished || failed {
 			m.open = dropPhase(m.open, phase)
 		} else if !holdsPhase(m.open, phase) {
 			m.open = append(m.open, phase)
@@ -60,7 +61,7 @@ func (m *phaseMemory) note(payload map[string]any, phase string, finished bool) 
 // which is what the closing would say if it were stamped before the next phase was added. The
 // state that is real is the state after both, and it goes on both.
 func (m *phaseMemory) stamp(payload map[string]any) {
-	payload["active_phases"] = append([]string(nil), m.open...)
+	payload["active_phases"] = append([]string{}, m.open...)
 	payload["phase_history"] = phaseHistoryInOrder(m.lines, m.said, phaseOrder)
 }
 
@@ -176,4 +177,28 @@ func dropPhase(list []string, phase string) []string {
 		}
 	}
 	return kept
+}
+
+
+// settle clears activity without inventing phase success. A successful module's
+// explicit final verdict can confirm its last sequential step, but not image
+// work done by runners or old pods whose disappearance was never observed.
+func (m *phaseMemory) settle(success bool) []map[string]any {
+	closed := []map[string]any{}
+	for _, phase := range append([]string(nil), m.open...) {
+		prefix := phase
+		for i, c := range phase {
+			if c == ':' {
+				prefix = phase[:i]
+				break
+			}
+		}
+		if success && prefix != "build" && prefix != "push" && phase != "retire" {
+			line := map[string]any{"phase": phase, "message": "finished", "finished": true}
+			m.note(line, phase, true)
+			closed = append(closed, line)
+		}
+	}
+	m.open = nil
+	return closed
 }
