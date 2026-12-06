@@ -1,11 +1,11 @@
 package api
 
 import (
-	"github.com/ewolf/dogit/internal/store"
 	"testing"
 
 	"github.com/ewolf/dogit/internal/models"
 	"github.com/ewolf/dogit/internal/pipeline"
+	"github.com/ewolf/dogit/internal/store"
 )
 
 
@@ -86,5 +86,20 @@ func TestNamedBuildImageDefaults(t *testing.T) {
 		if err != nil || got != tc.want {
 			t.Errorf("image = %q, err=%v; want %q", got, err, tc.want)
 		}
+	}
+}
+
+func TestNamedJobImagesRejectResolvedCollisions(t *testing.T) {
+	const base = "registry.example/sandbox/demo"
+	jobs := []store.Job{
+		{Build: map[string]any{"__dogit_output_name": "nginx"}},
+		{Build: map[string]any{"__dogit_output_name": "api", "image": base + "/nginx"}},
+	}
+	if err := validateNamedJobImages(base, jobs); err == nil {
+		t.Fatal("automatic and explicit image names collide but were accepted")
+	}
+	jobs[1].Build["image"] = base + "/api"
+	if err := validateNamedJobImages(base, jobs); err != nil {
+		t.Fatal(err)
 	}
 }
