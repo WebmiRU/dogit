@@ -449,7 +449,7 @@ func expandBuild(build map[string]any, variables map[string]string) map[string]a
 func imageNameForJob(job *store.Job, credentials map[string]any) string {
 	if job != nil {
 		if name, ok := job.Build["image"].(string); ok && strings.TrimSpace(name) != "" {
-			return name
+			return strings.TrimSpace(name)
 		}
 	}
 	name, _ := credentials["image"].(string)
@@ -990,6 +990,7 @@ func (s *Server) handleClaimJob(w http.ResponseWriter, r *http.Request) {
 				s.log.Warn("record what a job produces", "job", job.ID, "error", err)
 			}
 		}
+		answer["job"] = s.runnerJobView(r, job)
 	}
 
 	// Where the logs go: object storage, not a file on the machine that ran the
