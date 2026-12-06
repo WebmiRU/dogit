@@ -6,6 +6,7 @@ Set DOGIT_TOKEN to a personal access token or enter it at the hidden prompt.
 """
 import argparse
 import getpass
+import http.client
 import json
 import os
 import re
@@ -47,16 +48,46 @@ def project_from_origin(origin, host):
     return path
 
 
+RETRYABLE_HTTP = {408, 429, 500, 502, 503, 504}
+NETWORK_ERRORS = (URLError, OSError, http.client.HTTPException)
+
+
+def read_with_retry(operation, deadline=None, attempts=6):
+    """Retry reads only. Never replay a pipeline-creating POST."""
+    for attempt in range(attempts):
+        try:
+            return operation()
+        except HTTPError as error:
+            if error.code not in RETRYABLE_HTTP or attempt + 1 == attempts:
+                raise
+            reason = f"HTTP {error.code}"
+            error.close()
+        except NETWORK_ERRORS as error:
+            if attempt + 1 == attempts:
+                raise
+            reason = str(error)
+        delay = min(2 ** attempt, 15)
+        if deadline is not None:
+            delay = min(delay, max(0, deadline - time.monotonic()))
+            if delay <= 0:
+                raise TimeoutError("Pipeline polling deadline reached")
+        print(f"Temporary API failure ({reason}); retrying GET in {delay:g}s", file=sys.stderr, flush=True)
+        time.sleep(delay)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default=os.environ.get("DOGIT_URL", "https://code47.ru"))
     parser.add_argument("--project", default=os.environ.get("DOGIT_PROJECT"),
                         help="Project path or UUID; defaults to the current Git origin.")
     parser.add_argument("--ref", help="Branch/tag to run; defaults to current local branch or server default.")
+    parser.add_argument("--pipeline", type=int, help="Watch an existing pipeline IID without creating a new one.")
     parser.add_argument("--timeout", type=int, default=900, help="Seconds to wait for pipeline completion.")
     parser.add_argument("--no-wait", action="store_true", help="Start and print URL without waiting.")
     parser.add_argument("--allow-build-only", action="store_true", help="Allow success without a completed deploy job.")
     args = parser.parse_args()
+    if args.pipeline is not None and (args.pipeline <= 0 or args.no_wait):
+        parser.error("--pipeline requires a positive IID and cannot be combined with --no-wait.")
     if args.timeout <= 0:
         parser.error("--timeout must be positive.")
     base = args.url.rstrip("/")
@@ -79,16 +110,27 @@ def main():
         with opener.open(req, timeout=30) as response:
             return json.load(response)
 
-    project = request("GET", "/projects/" + quote(project_ref, safe=""))["project"]
+    project = read_with_retry(lambda: request("GET", "/projects/" + quote(project_ref, safe="")))["project"]
     project_id = quote(str(project["id"]), safe="")
     project_path = project.get("path") or project_ref
     origin_project = project_from_origin(git("remote", "get-url", "origin"), parsed.hostname)
     local_branch = git("branch", "--show-current") if origin_project == project_path else ""
     ref = args.ref or local_branch or project.get("default_branch") or "main"
     route = "/projects/" + project_id + "/pipelines"
-    print("Triggering", project_path, "ref", ref, "(server commit, not local changes)", flush=True)
-    pipeline = request("POST", route, {"ref": ref})["pipeline"]
-    iid = int(pipeline["iid"])
+    if args.pipeline is not None:
+        iid = args.pipeline
+    else:
+        print("Triggering", project_path, "ref", ref, "(server commit, not local changes)", flush=True)
+        try:
+            pipeline = request("POST", route, {"ref": ref})["pipeline"]
+            iid = int(pipeline["iid"])
+        except (URLError, OSError, http.client.HTTPException, ValueError, KeyError) as error:
+            if isinstance(error, HTTPError) and error.code not in RETRYABLE_HTTP:
+                raise
+            print("Pipeline creation result is uncertain:", error, file=sys.stderr)
+            print("Do not retry blindly; check the pipeline list:",
+                  base + "/p/" + quote(project_path, safe="/") + "/-/pipelines", file=sys.stderr)
+            return 2
     url = base + "/p/" + quote(project_path, safe="/") + "/-/pipelines/" + str(iid)
     print("Pipeline:", url, flush=True)
     if args.no_wait:
@@ -96,7 +138,15 @@ def main():
     deadline = time.monotonic() + args.timeout
     previous = None
     while time.monotonic() < deadline:
-        snapshot = request("GET", route + "/" + str(iid))
+        try:
+            snapshot = read_with_retry(lambda: request("GET", route + "/" + str(iid)), deadline)
+        except (URLError, OSError, http.client.HTTPException) as error:
+            if isinstance(error, HTTPError) and error.code not in RETRYABLE_HTTP:
+                raise
+            print("Unable to continue monitoring:", error, file=sys.stderr)
+            print("The pipeline may still be running:", url, file=sys.stderr)
+            print(f"Resume with --pipeline {iid}", file=sys.stderr)
+            return 2
         state = snapshot["pipeline"]["status"]
         jobs = snapshot.get("jobs", [])
         current = (state, tuple((job.get("name"), job.get("status")) for job in jobs))
@@ -125,6 +175,6 @@ if __name__ == "__main__":
     except HTTPError as error:
         print("Dogit API HTTP", error.code, error.read(2048).decode("utf-8", errors="replace"), file=sys.stderr)
         sys.exit(1)
-    except (URLError, OSError, ValueError, KeyError) as error:
+    except (URLError, OSError, http.client.HTTPException, ValueError, KeyError) as error:
         print("Pipeline command failed:", error, file=sys.stderr)
         sys.exit(1)

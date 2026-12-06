@@ -59,20 +59,27 @@ def main():
     parser.add_argument("--remote", default=os.environ.get(
         "DOGIT_DEMO_REMOTE", "ssh://git@code47.ru:2222/sandbox.git"),
         help="Existing sandbox SSH clone URL; use the URL shown in Dogit if the SSH port differs.")
+    parser.add_argument("--pipeline", type=int, help="Watch an existing sandbox pipeline without publishing or triggering.")
     parser.add_argument("--no-wait", action="store_true", help="Do not wait for a manually triggered run.")
     args = parser.parse_args()
-    if args.remote.startswith("-"):
-        parser.error("Invalid Git remote.")
-    # Only committed demo sources are published, never unrelated local work.
-    if git("status", "--porcelain", "--", PREFIX, capture=True).strip():
-        parser.error("Commit changes in examples/demo-multi before deploying.")
-    print("Preparing the demo from the main repository...", flush=True)
-    if publish_demo(args.remote):
-        print("Dogit starts the automatic push pipeline when enabled.", flush=True)
-        print("Watch https://code47.ru/p/sandbox/-/pipelines", flush=True)
-        return 0
+    if args.pipeline is not None:
+        if args.pipeline <= 0 or args.no_wait:
+            parser.error("--pipeline requires a positive IID and cannot be combined with --no-wait.")
+    else:
+        if args.remote.startswith("-"):
+            parser.error("Invalid Git remote.")
+        # Only committed demo sources are published, never unrelated local work.
+        if git("status", "--porcelain", "--", PREFIX, capture=True).strip():
+            parser.error("Commit changes in examples/demo-multi before deploying.")
+        print("Preparing the demo from the main repository...", flush=True)
+        if publish_demo(args.remote):
+            print("Dogit starts the automatic push pipeline when enabled.", flush=True)
+            print("Watch https://code47.ru/p/sandbox/-/pipelines", flush=True)
+            return 0
     command = [sys.executable, str(ROOT / "scripts" / "run-pipeline.py"),
                "--url", "https://code47.ru", "--project", PROJECT, "--ref", BRANCH]
+    if args.pipeline is not None:
+        command.extend(["--pipeline", str(args.pipeline)])
     if args.no_wait:
         command.append("--no-wait")
     return subprocess.run(command, cwd=ROOT).returncode
