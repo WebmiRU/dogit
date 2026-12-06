@@ -37,6 +37,7 @@ async function save() {
   <div>
     <h1 class="page-title">Профиль</h1>
     <p class="page-subtitle">Как вы отображаетесь в коммитах, запросах на слияние и комментариях.</p>
+    <p v-if="user"><NuxtLink to="/settings/tokens">Управление токенами доступа (Personal Access Tokens)</NuxtLink></p>
 
     <div v-if="!user" class="card empty">Вы не вошли.</div>
     <div v-else class="card" style="max-width: 520px">

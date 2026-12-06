@@ -184,6 +184,7 @@ const onRepository = computed(() => route.path.startsWith('/p/'))
           </div>
           <NuxtLink to="/settings/profile" class="menu-item">Профиль</NuxtLink>
           <NuxtLink to="/settings/ssh-keys" class="menu-item">SSH-ключи</NuxtLink>
+          <NuxtLink to="/settings/tokens" class="menu-item">Токены доступа</NuxtLink>
           <button class="menu-item" type="button" @click="logout">Выйти</button>
         </div>
       </div>
