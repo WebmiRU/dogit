@@ -266,3 +266,67 @@ func coreServer(t *testing.T, answer http.HandlerFunc) string {
 	t.Cleanup(server.Close)
 	return server.URL
 }
+
+func TestTokenExchangeResolvesNamedImageOwner(t *testing.T) {
+	for _, tc := range []struct {
+		name, scope string
+		wantStatus int
+		wantLogin bool
+	}{
+		{"legacy", "repository:demo:pull,push", http.StatusOK, true},
+		{"named", "repository:demo/api:pull,push", http.StatusOK, true},
+		{"custom template", "repository:custom/demo/web:pull,push", http.StatusOK, true},
+		{"two outputs", "repository:demo/api:pull repository:demo/web:push", http.StatusOK, true},
+		{"unknown", "repository:unknown/api:pull", http.StatusUnauthorized, false},
+		{"different projects", "repository:demo/api:pull repository:other/api:push", http.StatusUnauthorized, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			signedIn := false
+			core := &coreClient{baseURL: coreServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				var body map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Errorf("decode core request: %v", err)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/resolve"):
+					switch body["image"] {
+					case "demo", "demo/api", "demo/web", "custom/demo/web":
+						_, _ = w.Write([]byte(`{"project":"demo"}`))
+					case "other/api":
+						_, _ = w.Write([]byte(`{"project":"other"}`))
+					default:
+						_, _ = w.Write([]byte(`{"project":null}`))
+					}
+				case strings.HasSuffix(r.URL.Path, "/authenticate"):
+					signedIn = true
+					if body["project"] != "demo" || body["credential"] != "build-token" {
+						t.Errorf("unexpected authentication request: project=%v", body["project"])
+						w.WriteHeader(http.StatusUnauthorized)
+						return
+					}
+					_, _ = w.Write([]byte(`{"token":"scoped-token","username":"builder"}`))
+				default:
+					t.Errorf("unexpected core path: %s", r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}), token: "module-token"}
+			reg := newRegistry(core, "http://registry.test")
+			request := httptest.NewRequest(http.MethodGet, tokenPath, nil)
+			query := request.URL.Query()
+			query.Set("scope", tc.scope)
+			request.URL.RawQuery = query.Encode()
+			request.SetBasicAuth("builder", "build-token")
+			recorder := httptest.NewRecorder()
+			reg.serveToken(recorder, request)
+			if recorder.Code != tc.wantStatus || signedIn != tc.wantLogin {
+				t.Errorf("status=%d signedIn=%t, want %d/%t; body=%s", recorder.Code, signedIn, tc.wantStatus, tc.wantLogin, recorder.Body.String())
+			}
+			if tc.wantLogin && !strings.Contains(recorder.Body.String(), "scoped-token") {
+				t.Fatal("successful exchange did not return scoped token")
+			}
+		})
+	}
+}
