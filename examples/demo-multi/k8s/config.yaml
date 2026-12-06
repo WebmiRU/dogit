@@ -7,7 +7,7 @@ data:
     server {
       listen 80;
       root /usr/share/nginx/html;
-      location / { try_files $uri $uri/ =404; }
+      location / { add_header Cache-Control "no-store" always; try_files $uri $uri/ =404; }
       location = /api { proxy_pass http://127.0.0.1:8080/api; }
       location = /healthz { proxy_pass http://127.0.0.1:8080/healthz; }
     }

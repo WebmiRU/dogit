@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { phaseState, terminalStatus, operationActivity, mergeOperationState } from './deploy-state.ts'
+import { phaseState, terminalStatus, operationActivity, mergeOperationState, mergePhaseHistory, newestFirst } from './deploy-state.ts'
 
 test('superseded build in progress and unstarted deployment never turn green', () => {
   assert.equal(terminalStatus('superseded'), true)
@@ -32,4 +32,20 @@ test('stale HTTP response cannot reset an operation after a live event', () => {
   assert.deepEqual(mergeOperationState(ended, running, true), ended)
   const queued = {...pending, queued: true}
   assert.deepEqual(mergeOperationState(queued, running, true), queued)
+})
+
+test('snapshot merge preserves completed evidence and accepts a missing closure', () => {
+  const begun = {phase: 'build:api', message: 'building'}
+  const done = {phase: 'build:api', message: 'finished', finished: true}
+  const live = {phase: 'push:nginx', message: 'pushing'}
+  assert.deepEqual(mergePhaseHistory([done, live], [begun, done], false), [begun, done, live])
+  assert.deepEqual(mergePhaseHistory([begun], [done], false), [begun, done])
+  assert.deepEqual(mergePhaseHistory([done, live], [begun, live], true), [begun, done, live])
+})
+test('newest candidate stays above an older running job and terminal state cannot regress', () => {
+  const running = {...pending, status: 'running', running: true, job_id: 4}
+  const newer = {...pending, job_id: 5}
+  assert.deepEqual(newestFirst([running, newer]).map(one => one.job_id), [5, 4])
+  const ended = {...running, status: 'superseded', running: false, finished_at: 234}
+  assert.deepEqual(mergeOperationState(running, ended, true), ended)
 })

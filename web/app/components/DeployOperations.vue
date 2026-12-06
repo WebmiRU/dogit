@@ -15,7 +15,7 @@
 // draws an empty page for a project that is mid-deploy.
 <script setup lang="ts">
 import type { DeployProgress } from '~/types/pipeline'
-import { operationActivity, mergeOperationState, terminalStatus } from '~/utils/deploy-state'
+import { operationActivity, mergeOperationState, mergePhaseHistory, newestFirst, terminalStatus } from '~/utils/deploy-state'
 
 import DeployLog from './DeployLog.vue'
 import DeploySteps from './DeploySteps.vue'
@@ -166,17 +166,8 @@ const query = computed(() => {
   return parts.join('&')
 })
 
-// Running first, and each half newest-first, which is the order the core sends them in. The join
-// rather than a single sort because "running deployments, oldest last" and "finished deployments,
-// newest last" are two orderings, and one sort over the union of both cannot express either.
-//
-// Running and waiting are not lumped together: a card for something happening now and a card for
-// something that has not started are read in the same glance, and putting the finished ones
-// between them would break the only ordering a reader is actually using.
-const cards = computed(() => [
-  ...operations.value.filter((one) => one.running || one.queued),
-  ...operations.value.filter((one) => !one.running && !one.queued),
-])
+// Keep newest candidates above older rollouts, even before build starts.
+const cards = computed(() => newestFirst(operations.value))
 
 /**
  * The reader's live cards: work this page watched, plus any operation currently running.
@@ -206,6 +197,12 @@ function reorder(answer: OperationsAnswer, revisionAtStart: Record<number, numbe
     mergeOperationState(operation, previous.get(operation.job_id),
       (progressRevision[operation.job_id] ?? 0) > (revisionAtStart[operation.job_id] ?? 0)),
   )
+  // Preserve a card created by the socket after this request began.
+  const returned = new Set(next.map(one => one.job_id))
+  for (const one of previous.values()) {
+    if (!returned.has(one.job_id) && !isTerminal(one) &&
+        (progressRevision[one.job_id] ?? 0) > (revisionAtStart[one.job_id] ?? 0)) next.push(one)
+  }
   operations.value = next
   // A queued card can have its log open when it is promoted. Read the persisted preamble again so
   // the live log keeps the queue message and the core's setup lines before socket progress begins.
@@ -239,9 +236,6 @@ function reorder(answer: OperationsAnswer, revisionAtStart: Record<number, numbe
       continue
     }
 
-    const identity = (line: DeployProgress) => JSON.stringify([line.phase, line.message, line.finished, line.failed])
-    const heard = new Set(mine.seen.map(identity))
-    const missing = snapshot.seen.filter((line) => !heard.has(identity))
     const liveChangedDuringFetch =
       (progressRevision[operation.job_id] ?? 0) > (revisionAtStart[operation.job_id] ?? 0)
     restored[operation.job_id] = {
@@ -250,8 +244,8 @@ function reorder(answer: OperationsAnswer, revisionAtStart: Record<number, numbe
       // If the socket spoke after this request began, its phase set is newer than the
       // snapshot. Otherwise the snapshot is authoritative: unioning the two sets could
       // resurrect an image-build phase that had already closed.
-      progress: liveChangedDuringFetch ? mine.progress : snapshot.progress,
-      seen: liveChangedDuringFetch ? [...missing, ...mine.seen] : [...mine.seen, ...updates],
+      progress: liveChangedDuringFetch && !isTerminal(operation) ? mine.progress : snapshot.progress,
+      seen: mergePhaseHistory(mine.seen, snapshot.seen, liveChangedDuringFetch && !isTerminal(operation)),
       phases: isTerminal(operation) ? [] : liveChangedDuringFetch ? mine.phases : snapshot.phases,
     }
   }
@@ -262,10 +256,12 @@ async function load() {
   const request = ++listRequest
   const revisionAtStart = { ...progressRevision }
   loading.value = true
+  const path = `/projects/${props.projectId}/deploy-operations?${query.value}`
+  let received = false
   try {
-    const answer = await api.get<OperationsAnswer>(
-      `/projects/${props.projectId}/deploy-operations?${query.value}`)
+    const answer = await api.get<OperationsAnswer>(path)
     if (request !== listRequest) return
+    received = true
     reason.value = answer.reason ?? ''
     reorder(answer, revisionAtStart)
     error.value = ''
@@ -279,15 +275,29 @@ async function load() {
     }
   } catch (caught) {
     if (request !== listRequest) return
-    error.value = caught instanceof ApiError ? caught.message : 'запрос не удался'
+    const detail = caught instanceof Error ? caught.message : String(caught)
+    error.value = received
+      ? `Ошибка обработки списка развёртываний: ${detail}`
+      : caught instanceof ApiError
+        ? `GET ${path}: HTTP ${caught.status} (${caught.code}) — ${detail}`
+        : `GET ${path}: ${detail}`
+    console.error('Deploy operations refresh failed', path, caught)
   } finally {
     if (request === listRequest) loading.value = false
   }
 }
 
+let refreshTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   void load()
   void loadPlan()
+  refreshTimer = setInterval(() => {
+    if (!loading.value && !document.hidden) void load()
+  }, 5000)
+})
+onUnmounted(() => {
+  if (refreshTimer) clearInterval(refreshTimer)
+  ++listRequest
 })
 watch(() => [props.projectId, query.value], load)
 
@@ -395,10 +405,10 @@ function note(payload: Record<string, unknown>) {
   const already = watching.value[jobID]
   const reported = Array.isArray(payload.active_phases)
     ? payload.active_phases.filter((phase): phase is string => typeof phase === 'string' && phase !== '')
-    : undefined
+    : payload.active_phases === null ? [] : undefined
   const phases = new Set(reported ?? already?.phases ?? [])
   if (reported === undefined && said.phase) {
-    if (said.finished) phases.delete(said.phase)
+    if (said.finished || said.failed) phases.delete(said.phase)
     else phases.add(said.phase)
   }
 
@@ -423,7 +433,7 @@ function note(payload: Record<string, unknown>) {
           ? { kind: already.kind }
           : {}),
       progress: said,
-      seen: [...(already?.seen ?? []), said],
+      seen: mergePhaseHistory(already?.seen ?? [], [said], false),
       phases: [...phases],
       // From the first line rather than from the event's own clock: the module narrates, the core
       // relays, and neither stamps the moment. Zero means "just now", which is true here.
@@ -928,7 +938,9 @@ async function loadOperationPlans() {
         plans.value = { ...plans.value, [String(jobID)]: answer.steps }
       }
     } catch {
-      // The global plan remains the fallback for older operation records without a source SHA.
+      const loaded = { ...operationPlansLoaded.value }
+      delete loaded[jobID]
+      operationPlansLoaded.value = loaded
     }
   }))
 }
@@ -1063,7 +1075,7 @@ watchEvents({
 
 <template>
   <div class="operations">
-    <div v-if="error" class="alert alert-error">{{ error }}</div>
+    <div v-if="error" class="alert alert-error">{{ error }} <button type="button" @click="load">Повторить</button></div>
 
     <div v-if="reason" class="empty">{{ reason }}</div>
     <div v-else-if="loading && cards.length === 0" class="empty">Поиск…</div>

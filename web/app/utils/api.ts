@@ -56,6 +56,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const response = await fetch(apiUrl(path, query), {
     method,
     credentials: 'include',
+    cache: method === 'GET' ? 'no-store' : undefined,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,

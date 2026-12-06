@@ -50,9 +50,9 @@ export function operationActivity(
 export function mergeOperationState<T extends OperationState>(
   incoming: T, previous: T | undefined, changedDuringFetch: boolean,
 ): T {
-  if (!previous || !changedDuringFetch || incoming.queued ||
-      incoming.finished_at != null || terminalStatus(incoming.status) ||
-      previous.finished_at != null || terminalStatus(previous.status)) return incoming
+  if (!previous || incoming.finished_at != null || terminalStatus(incoming.status)) return incoming
+  if (previous.finished_at != null || terminalStatus(previous.status)) return previous
+  if (!changedDuringFetch || incoming.queued) return incoming
   return {
     ...incoming,
     status: previous.status,
@@ -60,4 +60,32 @@ export function mergeOperationState<T extends OperationState>(
     queued: previous.queued,
     started_at: incoming.started_at ?? previous.started_at,
   }
+}
+
+/** Merge snapshots without allowing an earlier line to erase phase completion. */
+export function mergePhaseHistory<T extends PhaseEvidence>(
+  current: readonly T[], snapshot: readonly T[], liveChanged: boolean,
+): T[] {
+  const identity = (line: T) => JSON.stringify(line)
+  const known = new Set(current.map(identity))
+  const latest = new Map(current.filter(line => line.phase).map(line => [line.phase, line]))
+  const missing: T[] = []
+  const updates: T[] = []
+  for (const line of snapshot) {
+    const key = identity(line)
+    if (known.has(key)) continue
+    known.add(key)
+    const previous = latest.get(line.phase)
+    if (liveChanged || ((previous?.finished || previous?.failed) && !line.finished && !line.failed)) {
+      missing.push(line)
+    } else {
+      updates.push(line)
+      latest.set(line.phase, line)
+    }
+  }
+  return [...missing, ...current, ...updates]
+}
+
+export function newestFirst<T extends { job_id: number }>(operations: readonly T[]): T[] {
+  return [...operations].sort((a, b) => b.job_id - a.job_id)
 }
