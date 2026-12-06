@@ -216,14 +216,17 @@ func (s *Server) Register(r chi.Router) {
 	moduleRoutes.Put("/settings", s.handleModuleSelfSettingsWrite)
 	// What a runner module is for: taking work, and saying what happened to it.
 	moduleRoutes.Post("/runner/claim", s.handleClaimJob)
-	moduleRoutes.Post("/runner/jobs/{jobID}/key", s.handleJobKey)
-	moduleRoutes.Post("/runner/jobs/{jobID}/log", s.handleAppendJobLog)
-	moduleRoutes.Post("/runner/jobs/{jobID}/finish", s.handleFinishJob)
+	moduleRoutes.Post("/runner/jobs/{jobID}/key", s.runnerAttempt(s.handleJobKey, false))
+	moduleRoutes.Post("/runner/jobs/{jobID}/log", s.runnerAttempt(s.handleAppendJobLog, false))
+	moduleRoutes.Post("/runner/jobs/{jobID}/finish", s.runnerAttempt(s.handleFinishJob, true))
 	// Where a runner says which part of the work it is on. The log says what was
 	// printed; this says what it meant, which is the difference between a page that
 	// shows a build happening and one that shows a wall of layer output.
-	moduleRoutes.Post("/runner/jobs/{jobID}/progress", s.handleJobProgress)
-	moduleRoutes.Post("/runner/jobs/{jobID}/artifact", s.handleReportBuildArtifact)
+	moduleRoutes.Post("/runner/jobs/{jobID}/progress", s.runnerAttempt(s.handleJobProgress, false))
+	moduleRoutes.Post("/runner/jobs/{jobID}/artifact", s.runnerAttempt(s.handleReportBuildArtifact, false))
+	moduleRoutes.Post("/runner/jobs/{jobID}/lease", s.runnerAttempt(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}, false))
 
 	// What happened, for the modules that were asked to be told.
 	moduleRoutes.Post("/notifications", s.handleModuleNotifications)

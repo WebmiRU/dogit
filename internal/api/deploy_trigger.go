@@ -310,8 +310,42 @@ func (s *Server) carryOutDeploy(ctx context.Context, job *store.Job, run *store.
 	// waiter. Both are released on every exit path, including a failed module call.
 	defer s.releaseDeployPlace(context.WithoutCancel(ctx), place, job.ID)
 	defer s.releaseDeployLock(context.WithoutCancel(ctx), lock)
+	// Keep the lease only while the exclusive physical lock is still alive.
+	workCtx, cancelWork := context.WithCancel(ctx)
+	defer cancelWork()
+	monitorDone := make(chan struct{})
+	lockLost := make(chan struct{})
+	go func() {
+		defer close(monitorDone)
+		ticker := time.NewTicker(20*time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-workCtx.Done(): return
+			case <-ticker.C:
+				check, cancel := context.WithTimeout(workCtx, 10*time.Second)
+				err := lock.conn.Conn().Ping(check)
+				ok := false
+				if err == nil { ok, err = s.store.Pipelines().RenewDeployLease(check, job.ID) }
+				cancel()
+				if err != nil || !ok {
+					close(lockLost)
+					cancelWork()
+					return
+				}
+			}
+		}
+	}()
+	defer func(){ cancelWork(); <-monitorDone }()
 
 	finish := func(status string, reason string) {
+		cancelWork()
+		<-monitorDone
+		select {
+		case <-lockLost:
+			status, reason = store.JobInterrupted, "deployment coordination was lost; cluster outcome must be checked"
+		default:
+		}
 		elapsed := time.Since(started)
 		finalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 		defer cancel()
@@ -360,7 +394,7 @@ func (s *Server) carryOutDeploy(ctx context.Context, job *store.Job, run *store.
 	}
 
 	repoDir := s.repos.PathFor(project)
-	err = s.runDeployJob(ctx, job, run, project, repoDir, config)
+	err = s.runDeployJob(workCtx, job, run, project, repoDir, config)
 	// The module declined. Recorded as a refusal and not as a failure, for the same reason the
 	// switched-off place above is recorded as skipped: the run goes on to the next place, and
 	// nothing is red in the cluster. A run that failed here would take every place after it

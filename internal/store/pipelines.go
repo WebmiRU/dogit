@@ -707,6 +707,14 @@ func scanJobRow(row interface{ Scan(...any) error }) (*Job, error) {
 // A queue that decides by reading then writing would give the same job to two
 // machines the moment two of them looked at once.
 func (r *PipelineRepo) ClaimJob(ctx context.Context, runnerID uuid.UUID, tags []string) (*Job, error) {
+	return r.claimJob(ctx, runnerID, tags, false)
+}
+
+func (r *PipelineRepo) ClaimLeasedJob(ctx context.Context, runnerID uuid.UUID, tags []string) (*Job, error) {
+	return r.claimJob(ctx, runnerID, tags, true)
+}
+
+func (r *PipelineRepo) claimJob(ctx context.Context, runnerID uuid.UUID, tags []string, fenced bool) (*Job, error) {
 	tx, err := r.s.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("claim job: %w", err)
@@ -722,10 +730,11 @@ func (r *PipelineRepo) ClaimJob(ctx context.Context, runnerID uuid.UUID, tags []
 	// green tick over something that was not done.
 	var id int64
 	err = tx.QueryRow(ctx, `
-		UPDATE jobs SET status = $1, runner_id = $2, started_at = now()
+		UPDATE jobs SET status = $1, runner_id = $2, started_at = clock_timestamp(),
+		    attempt_fenced = $10, lease_until = CASE WHEN $10 THEN now() + interval '2 minutes' ELSE NULL END
 		WHERE id = (
 			SELECT j.id FROM jobs j
-			WHERE j.status = $3 AND j.deploy IS NULL
+			WHERE j.status = $3 AND j.deploy IS NULL AND (NOT j.attempt_fenced OR $10)
 			  AND NOT EXISTS (
 			      SELECT 1 FROM jobs prior
 			      WHERE prior.pipeline_id = j.pipeline_id
@@ -749,7 +758,7 @@ func (r *PipelineRepo) ClaimJob(ctx context.Context, runnerID uuid.UUID, tags []
 		-- not update the winner's now-running row after it wakes.
 		AND status = $3
 		RETURNING id`, JobRunning, runnerID, JobPending,
-		JobPending, JobRunning, JobCanceled, JobInterrupted, JobFailed, QueuePriorityNormal).Scan(&id)
+		JobPending, JobRunning, JobCanceled, JobInterrupted, JobFailed, QueuePriorityNormal, fenced).Scan(&id)
 	if errors.Is(err, pgxNoRows) {
 		return nil, ErrNotFound
 	}
@@ -859,25 +868,28 @@ var ErrJobNotActive = errors.New("job is no longer active")
 var ErrAutomaticRunExists = errors.New("automatic pipeline already exists")
 
 func (r *PipelineRepo) FinishJob(ctx context.Context, id int64, status string, duration time.Duration, reason string) error {
-	return r.finishJob(ctx, id, status, duration, reason, nil, nil)
+	return r.finishJob(ctx, id, status, duration, reason, nil, nil, nil)
 }
 
 // FinishRunnerJob fences a late completion using the assignment's owner and
 // start timestamp. The public runner API must never overwrite a terminal job.
 func (r *PipelineRepo) FinishRunnerJob(ctx context.Context, id int64, runner uuid.UUID, started *time.Time, status string, duration time.Duration, reason string) error {
-	return r.finishJob(ctx, id, status, duration, reason, &runner, started)
+	return r.finishJob(ctx, id, status, duration, reason, &runner, started, nil)
 }
 
-func (r *PipelineRepo) finishJob(ctx context.Context, id int64, status string, duration time.Duration, reason string, runner *uuid.UUID, started *time.Time) error {
+func (r *PipelineRepo) finishJob(ctx context.Context, id int64, status string, duration time.Duration, reason string, runner *uuid.UUID, started *time.Time, staleBefore *time.Time) error {
 	tx, err := r.s.pool.Begin(ctx)
 	if err != nil { return err }
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `
-		UPDATE jobs SET status = $2, finished_at = now(), duration_ms = $3, error = $4
+		UPDATE jobs SET status = $2, finished_at = now(), duration_ms = $3, error = $4, lease_until = NULL
 		WHERE id = $1 AND status IN ($6, $7)
 		  AND ($2 <> $5 OR status = $6)
-		  AND ($8::uuid IS NULL OR (runner_id = $8 AND status = $7 AND started_at = $9))`,
-		id, status, duration.Milliseconds(), strings.TrimSpace(reason), JobSuperseded, JobPending, JobRunning, runner, started)
+		  AND ($8::uuid IS NULL OR (runner_id = $8 AND status = $7 AND started_at = $9
+		       AND (lease_until IS NULL OR lease_until > now())))
+		  AND ($10::timestamptz IS NULL OR (status = $7 AND
+		       ((lease_until IS NOT NULL AND lease_until <= now()) OR (lease_until IS NULL AND started_at < $10))))`,
+		id, status, duration.Milliseconds(), strings.TrimSpace(reason), JobSuperseded, JobPending, JobRunning, runner, started, staleBefore)
 	if err != nil { return fmt.Errorf("finish job: %w", err) }
 	if tag.RowsAffected() == 0 {
 		if status == JobSuperseded { return ErrDeployNoLongerPending }
@@ -908,7 +920,7 @@ func (r *PipelineRepo) finishJob(ctx context.Context, id int64, status string, d
 		// even when the rest of that stage was configured to continue.
 		if _, err := tx.Exec(ctx, `
 			UPDATE jobs AS later
-			SET status = $2, finished_at = now()
+			SET status = $2, finished_at = now(), error = 'blocked by earlier stage'
 			WHERE later.pipeline_id = (SELECT pipeline_id FROM jobs WHERE id = $1)
 			  AND later.stage_order > (SELECT stage_order FROM jobs WHERE id = $1)
 			  AND later.status = $3
@@ -1011,7 +1023,8 @@ func (r *PipelineRepo) DeprioritizeObsoleteBuilds(ctx context.Context, pipelineI
 // ordinary, and cutting it off early would leave a container running with nobody
 // watching it. Short enough that a pipeline does not hang for a day over a runner
 // that was switched off.
-const JobStaleAfter = 30 * time.Minute
+// Older runners have no per-attempt heartbeat. Give them a conservative fallback.
+const JobStaleAfter = 2 * time.Hour
 
 // ReapStaleJobs puts back the jobs whose runner stopped reporting.
 //
@@ -1025,68 +1038,29 @@ const JobStaleAfter = 30 * time.Minute
 // stopped. Either way it is no longer running, and that is the part anybody needs
 // to know.
 func (r *PipelineRepo) ReapStaleJobs(ctx context.Context, olderThan time.Duration) ([]string, error) {
-	// One statement, so two janitors cannot finish the same job twice: the second
-	// UPDATE matches nothing, because the first has already changed the status.
+	cutoff := time.Now().Add(-olderThan)
 	rows, err := r.s.pool.Query(ctx, `
-		UPDATE jobs
-		SET status = $1, finished_at = now(),
-		    duration_ms = GREATEST(0, (EXTRACT(EPOCH FROM (now() - started_at)) * 1000)::bigint)
-		WHERE status = $2 AND started_at IS NOT NULL AND started_at < now() - $3::interval
-		RETURNING name`, JobInterrupted, JobRunning, fmt.Sprintf("%d seconds", int(olderThan.Seconds())))
-	if err != nil {
-		return nil, fmt.Errorf("reclaim stale jobs: %w", err)
-	}
-	defer rows.Close()
-
-	var stale []string
+		SELECT id, name, started_at FROM jobs WHERE status = $1 AND started_at IS NOT NULL
+		  AND ((lease_until IS NOT NULL AND lease_until <= now()) OR
+		       (lease_until IS NULL AND started_at < $2)) ORDER BY id LIMIT 200`, JobRunning, cutoff)
+	if err != nil { return nil, err }
+	type lost struct { id int64; name string; started time.Time }
+	var candidates []lost
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return nil, fmt.Errorf("scan a reclaimed job: %w", err)
-		}
-		stale = append(stale, name)
+		var one lost
+		if err := rows.Scan(&one.id, &one.name, &one.started); err != nil { rows.Close(); return nil, err }
+		candidates = append(candidates, one)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if len(stale) == 0 {
-		return nil, nil
-	}
-
-	// A reaped runner stops its stage. Mark still-pending jobs in later stages skipped,
-	// while leaving parallel siblings in the same stage queued.
-	if _, err := r.s.pool.Exec(ctx, `
-		UPDATE jobs later
-		SET status = $1, finished_at = now()
-		WHERE later.status = $2
-		  AND EXISTS (
-		      SELECT 1 FROM jobs earlier
-		      WHERE earlier.pipeline_id = later.pipeline_id
-		        AND earlier.stage_order < later.stage_order
-		        AND (
-		          earlier.status IN ($3, $4)
-		          OR (earlier.status = $5 AND NOT earlier.allow_failure)
-		        )
-		  )`, JobSkipped, JobPending, JobInterrupted, JobCanceled, JobFailed); err != nil {
-		return stale, fmt.Errorf("skip stages blocked by interrupted jobs: %w", err)
-	}
-
-	// The pipelines those jobs belonged to are finished for the same reason, by the
-	// same rule that finishes one when a job completes: a pipeline whose last job
-	// was reclaimed has to end, or it waits for ever.
-	if _, err := r.s.pool.Exec(ctx, `
-		UPDATE pipelines p
-		SET finished_at = now(), status = $1
-		WHERE p.finished_at IS NULL
-		  AND EXISTS (
-		      SELECT 1 FROM jobs interrupted
-		      WHERE interrupted.pipeline_id = p.id AND interrupted.status = $2
-		  )
-		  AND NOT EXISTS (
-		      SELECT 1 FROM jobs j
-		      WHERE j.pipeline_id = p.id AND j.status IN ($3, $4))`,
-		pipelineStatusFor(JobInterrupted), JobInterrupted, JobPending, JobRunning); err != nil {
-		return stale, fmt.Errorf("finish the pipelines of reclaimed jobs: %w", err)
+	err = rows.Err()
+	rows.Close()
+	if err != nil { return nil, err }
+	var stale []string
+	for _, one := range candidates {
+		err := r.finishJob(ctx, one.id, JobInterrupted, time.Since(one.started),
+			"execution lease expired; the actual result is unknown", nil, nil, &cutoff)
+		if errors.Is(err, ErrJobNotActive) { continue }
+		if err != nil { return stale, err }
+		stale = append(stale, one.name)
 	}
 	return stale, nil
 }
@@ -1100,7 +1074,7 @@ func (r *PipelineRepo) ReapStaleJobs(ctx context.Context, olderThan time.Duratio
 func (r *PipelineRepo) ReleaseJob(ctx context.Context, id int64) error {
 	_, err := r.s.pool.Exec(ctx, `
 		UPDATE jobs
-		SET status = $2, runner_id = NULL, started_at = NULL
+		SET status = $2, runner_id = NULL, started_at = NULL, lease_until = NULL
 		WHERE id = $1 AND status = $3`, id, JobPending, JobRunning)
 	if err != nil {
 		return fmt.Errorf("release job: %w", err)

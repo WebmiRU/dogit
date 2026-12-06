@@ -192,7 +192,7 @@ func (r *PipelineRepo) ClaimDeployCandidate(ctx context.Context, keys []string,
 
 	tag, err := tx.Exec(ctx, `
 		UPDATE jobs
-		SET status = $2, started_at = now()
+		SET status = $2, started_at = now(), lease_until = now() + interval '2 minutes'
 		WHERE id = $1 AND pipeline_id = $3 AND status = $4 AND deploy IS NOT NULL`,
 		jobID, JobRunning, pipelineID, JobPending)
 	if err != nil {

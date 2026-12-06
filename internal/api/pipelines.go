@@ -901,13 +901,16 @@ func (s *Server) handleClaimJob(w http.ResponseWriter, r *http.Request) {
 
 	var req struct {
 		Tags []string `json:"tags"`
+		Lease bool `json:"lease"`
 	}
 	if err := decodeOptionalJSON(r, &req); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
 
-	job, err := s.store.Pipelines().ClaimJob(r.Context(), integration.ID, req.Tags)
+	claim := s.store.Pipelines().ClaimJob
+	if req.Lease { claim = s.store.Pipelines().ClaimLeasedJob }
+	job, err := claim(r.Context(), integration.ID, req.Tags)
 	if err != nil {
 		if err == store.ErrNotFound {
 			// Nothing to do is an answer, not a failure: a runner polls this every few

@@ -413,12 +413,16 @@ func runJob(ctx context.Context, cfg *config, client *core.Client, answer core.C
 	module *settings.Settings, credential *builder.Credentials) {
 	started := time.Now()
 	claimed := answer.Job
+	client = client.ForAttempt(claimed.StartedAt)
 	timeout := time.Duration(module.JobTimeout.Load())
 	if timeout <= 0 {
 		timeout = time.Hour
 	}
 	workCtx, cancelWork := context.WithTimeout(ctx, timeout)
 	defer cancelWork()
+	leaseCtx, stopLease := context.WithCancel(ctx)
+	defer stopLease()
+	go client.KeepLease(leaseCtx, claimed.ID, cancelWork)
 	log.Printf("runner: job %d (%s, %s) on %s", claimed.ID, claimed.Name, claimed.Stage, claimed.ProjectPath)
 
 	// Which runner did this, in the log somebody reads when it went wrong.
@@ -457,9 +461,11 @@ func runJob(ctx context.Context, cfg *config, client *core.Client, answer core.C
 	// Each execution owns its checkout, including retries of the same job. Never
 	// allow a parallel build to reset another build's Git worktree.
 	keepCheckout := module.KeepCheckout.Load()
-	workspace, err := os.MkdirTemp(cfg.workspace, fmt.Sprintf("job-%d-", job.ID))
+	err := os.MkdirAll(cfg.workspace, 0o750)
+	var workspace string
+	if err == nil { workspace, err = os.MkdirTemp(cfg.workspace, fmt.Sprintf("job-%d-", job.ID)) }
 	if err != nil {
-		if finishErr := client.FinishJob(context.WithoutCancel(ctx), job.ID, jobs.StatusFailed, time.Since(started), "create isolated workspace: "+err.Error()); finishErr != nil {
+		if finishErr := client.FinishWithRetry(ctx, job.ID, jobs.StatusFailed, time.Since(started), "create isolated workspace: "+err.Error()); finishErr != nil {
 			log.Printf("runner: report workspace failure: %v", finishErr)
 		}
 		return
@@ -470,7 +476,7 @@ func runJob(ctx context.Context, cfg *config, client *core.Client, answer core.C
 	// The executor must retain the checkout until BuildKit has consumed it.
 	executor := jobs.New(workspace, "", timeout, client, true)
 	finish := func(status, reason string) {
-		if err := client.FinishJob(context.WithoutCancel(ctx), job.ID, status,
+		if err := client.FinishWithRetry(ctx, job.ID, status,
 			time.Since(started), reason); err != nil {
 			// Nothing useful to do about it, and saying so here would be the last line of a
 			// job whose whole point was to be reported accurately.

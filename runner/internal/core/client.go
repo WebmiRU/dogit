@@ -23,12 +23,14 @@ import (
 // worth registering again, and a program that treats them alike either hammers a core that
 // is already unwell or gives up on a credential that is merely stale.
 var ErrUnauthorized = errors.New("unauthorized")
+var ErrAttemptLost = errors.New("job execution lease lost")
 
 // Client is a connection to one dogit instance.
 type Client struct {
 	base  string
 	token string
 	http  *http.Client
+	attempt string
 }
 
 // New makes a client. The timeout is generous rather than tight on purpose: a build can hold
@@ -79,6 +81,7 @@ type Registry struct {
 // real type in front of you.
 type Job struct {
 	ID          int64          `json:"id"`
+	StartedAt string `json:"started_at"`
 	Name        string         `json:"name"`
 	Stage       string         `json:"stage"`
 	ProjectPath string         `json:"project_path"`
@@ -153,7 +156,7 @@ func (c *Client) Register(ctx context.Context, registrationToken, kind, name, en
 // a problem several times a second, which is how a real problem stops being noticed.
 func (c *Client) Claim(ctx context.Context, tags []string) (Claim, error) {
 	var answer Claim
-	if err := c.post(ctx, "/api/v1/module/runner/claim", map[string]any{"tags": tags}, &answer); err != nil {
+	if err := c.post(ctx, "/api/v1/module/runner/claim", map[string]any{"tags": tags, "lease": true}, &answer); err != nil {
 		return answer, err
 	}
 	return answer, nil
@@ -338,6 +341,9 @@ func (c *Client) do(ctx context.Context, method, path string, body any, token st
 	if token != "" {
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
+	if c.attempt != "" && strings.Contains(path, "/runner/jobs/") {
+		request.Header.Set("X-Dogit-Job-Attempt", c.attempt)
+	}
 
 	response, err := c.http.Do(request)
 	if err != nil {
@@ -353,6 +359,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any, token st
 	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
 		return ErrUnauthorized
 	}
+	if response.StatusCode == http.StatusConflict && c.attempt != "" { return ErrAttemptLost }
 	if response.StatusCode >= 300 {
 		// The core's own wording, kept. "an unexpected error occurred" is what a 500 says
 		// when nothing better was available, and a runner that logs that has learned nothing
@@ -366,4 +373,51 @@ func (c *Client) do(ctx context.Context, method, path string, body any, token st
 		return fmt.Errorf("decode answer from %s: %w", path, err)
 	}
 	return nil
+}
+
+
+// ForAttempt returns an immutable per-job client. Concurrent executions never
+// overwrite each other's assignment header.
+func (c *Client) ForAttempt(startedAt string) *Client {
+	copy := *c
+	copy.attempt = startedAt
+	return &copy
+}
+
+func (c *Client) KeepLease(ctx context.Context, jobID int64, cancelWork context.CancelFunc) {
+	if c.attempt == "" { return }
+	ticker := time.NewTicker(20*time.Second)
+	defer ticker.Stop()
+	lastOK := time.Now()
+	for {
+		select {
+		case <-ctx.Done(): return
+		case <-ticker.C:
+			call, cancel := context.WithTimeout(ctx, 10*time.Second)
+			err := c.post(call, jobPath(jobID, "lease"), nil, nil)
+			cancel()
+			if err == nil { lastOK = time.Now(); continue }
+			if errors.Is(err, ErrAttemptLost) || errors.Is(err, ErrUnauthorized) || time.Since(lastOK) >= 90*time.Second {
+				cancelWork()
+				return
+			}
+		}
+	}
+}
+
+// Retry only the idempotent finish endpoint, not claims, pushes or commands.
+func (c *Client) FinishWithRetry(ctx context.Context, jobID int64, status string, took time.Duration, reason string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 70*time.Second)
+	defer cancel()
+	var err error
+	for {
+		call, stop := context.WithTimeout(ctx, 10*time.Second)
+		err = c.FinishJob(call, jobID, status, took, reason)
+		stop()
+		if err == nil || errors.Is(err, ErrAttemptLost) || errors.Is(err, ErrUnauthorized) { return err }
+		select {
+		case <-ctx.Done(): return err
+		case <-time.After(2*time.Second):
+		}
+	}
 }

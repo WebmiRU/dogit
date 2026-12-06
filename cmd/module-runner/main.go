@@ -288,6 +288,7 @@ func manifest(cfg config) map[string]any {
 
 // job is what the core hands over.
 type job struct {
+	StartedAt string `json:"started_at"`
 	ID          int64    `json:"id"`
 	IID         int      `json:"iid"`
 	Name        string   `json:"name"`
@@ -553,9 +554,17 @@ func failJob(ctx context.Context, core *coreClient, jobID int64, started time.Ti
 
 func runJob(ctx context.Context, core *coreClient, runtime *runner.Docker, cfg config, answer claim) {
 	job := answer.Job
+	// A copy keeps the attempt header local to this job.
+	attemptClient := *core
+	attemptClient.attempt = job.StartedAt
+	core = &attemptClient
+	answer.core = core
 	started := time.Now()
 	jobCtx, cancelJob := context.WithTimeout(ctx, cfg.jobTimeout())
 	defer cancelJob()
+	leaseCtx, stopLease := context.WithCancel(ctx)
+	defer stopLease()
+	go core.keepLease(leaseCtx, job.ID, cancelJob)
 
 	log.Printf("module-runner: job %d (%s) in %s", job.ID, job.Name, job.ProjectPath)
 
@@ -1437,6 +1446,7 @@ func removeAll(dir string) (int, error) {
 
 // coreClient talks to the dogit core.
 type coreClient struct {
+	attempt string
 	baseURL string
 	token   string
 }
@@ -1465,6 +1475,9 @@ func (c *coreClient) postAs(ctx context.Context, path string, body any, token st
 	if token != "" {
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
+	if c.attempt != "" && strings.Contains(path, "/runner/jobs/") {
+		request.Header.Set("X-Dogit-Job-Attempt", c.attempt)
+	}
 
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
@@ -1474,6 +1487,9 @@ func (c *coreClient) postAs(ctx context.Context, path string, body any, token st
 
 	if response.StatusCode == http.StatusUnauthorized {
 		return errUnauthorized
+	}
+	if response.StatusCode == http.StatusConflict && c.attempt != "" {
+		return errAttemptLost
 	}
 	// Any 2xx is the core saying yes. 204 in particular is what a call that has
 	// nothing to return answers with, and treating it as a failure made every
@@ -1495,6 +1511,7 @@ func (c *coreClient) postAs(ctx context.Context, path string, body any, token st
 // object; the reason is taken out of it, and anything unparseable is passed through rather than
 // dropped, because a body this code does not understand is still more than a number.
 var errUnauthorized = errors.New("unauthorized")
+var errAttemptLost = errors.New("job execution lease lost")
 
 func (c *coreClient) register(ctx context.Context, token, name, endpoint string, man map[string]any) (string, error) {
 	var answer struct {
@@ -1515,7 +1532,7 @@ func (c *coreClient) register(ctx context.Context, token, name, endpoint string,
 func (c *coreClient) claim(ctx context.Context, tags []string) (claim, error) {
 	var answer claim
 	if err := c.post(ctx, "/api/v1/module/runner/claim",
-		map[string]any{"tags": tags}, &answer); err != nil {
+		map[string]any{"tags": tags, "lease": true}, &answer); err != nil {
 		return answer, err
 	}
 	if answer.Job == nil {
@@ -1574,11 +1591,45 @@ func (c *coreClient) jobKey(ctx context.Context, jobID int64) (string, string, e
 }
 
 func (c *coreClient) finish(ctx context.Context, jobID int64, status string, duration time.Duration, reason string) {
-	_ = c.post(ctx, fmt.Sprintf("/api/v1/module/runner/jobs/%d/finish", jobID), map[string]any{
-		"status":      status,
-		"duration_ms": duration.Milliseconds(),
-		"error":       reason,
-	}, nil)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 70*time.Second)
+	defer cancel()
+	for {
+		call, stop := context.WithTimeout(ctx, 10*time.Second)
+		err := c.post(call, fmt.Sprintf("/api/v1/module/runner/jobs/%d/finish", jobID), map[string]any{
+			"status": status, "duration_ms": duration.Milliseconds(), "error": reason,
+		}, nil)
+		stop()
+		if err == nil { return }
+		if errors.Is(err, errAttemptLost) || errors.Is(err, errUnauthorized) {
+			log.Printf("module-runner: job %d finish refused: %v", jobID, err)
+			return
+		}
+		select {
+		case <-ctx.Done(): log.Printf("module-runner: job %d finish unconfirmed: %v", jobID, err); return
+		case <-time.After(2*time.Second):
+		}
+	}
+}
+
+func (c *coreClient) keepLease(ctx context.Context, jobID int64, cancelWork context.CancelFunc) {
+	if c.attempt == "" { return }
+	ticker := time.NewTicker(20*time.Second)
+	defer ticker.Stop()
+	lastOK := time.Now()
+	for {
+		select {
+		case <-ctx.Done(): return
+		case <-ticker.C:
+			call, cancel := context.WithTimeout(ctx, 10*time.Second)
+			err := c.post(call, fmt.Sprintf("/api/v1/module/runner/jobs/%d/lease", jobID), nil, nil)
+			cancel()
+			if err == nil { lastOK = time.Now(); continue }
+			if errors.Is(err, errAttemptLost) || errors.Is(err, errUnauthorized) || time.Since(lastOK) >= 90*time.Second {
+				cancelWork()
+				return
+			}
+		}
+	}
 }
 
 // beat keeps the core informed the module is alive and what it can see.
