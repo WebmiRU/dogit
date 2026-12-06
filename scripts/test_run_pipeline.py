@@ -47,7 +47,7 @@ class RetryTests(unittest.TestCase):
 class CurlTests(unittest.TestCase):
     @patch.object(pipeline.subprocess, "run")
     def test_post_stdin_only(self, run):
-        run.return_value = Mock(returncode=0, stdout=b'{"pipeline":{"iid":22}}\\n201')
+        run.return_value = Mock(returncode=0, stdout=b'{"pipeline":{"iid":22}}\n201')
         result = pipeline.curl_request("curl", "https://example.invalid/api/v1/pipelines",
                                        "POST", "fake-token", {"ref": "demo"})
         self.assertEqual(result["pipeline"]["iid"], 22)
@@ -61,7 +61,7 @@ class CurlTests(unittest.TestCase):
 
     @patch.object(pipeline.subprocess, "run")
     def test_redirect_is_not_followed(self, run):
-        run.return_value = Mock(returncode=0, stdout=b'{}\\n302')
+        run.return_value = Mock(returncode=0, stdout=b'{}\n302')
         with self.assertRaises(HTTPError) as error:
             pipeline.curl_request("curl", "https://example.invalid", "GET", "fake-token")
         self.assertEqual(error.exception.code, 302)
@@ -69,7 +69,7 @@ class CurlTests(unittest.TestCase):
 
     @patch.object(pipeline.subprocess, "run")
     def test_connection_reset(self, run):
-        run.return_value = Mock(returncode=56, stdout=b"\\n000")
+        run.return_value = Mock(returncode=56, stdout=b"\n000")
         with self.assertRaises(URLError):
             pipeline.curl_request("curl", "https://example.invalid", "POST", "fake-token", {"ref": "demo"})
         run.assert_called_once()
