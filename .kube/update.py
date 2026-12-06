@@ -53,6 +53,15 @@ def repository(image):
     return name
 
 
+def module_binary(container):
+    """Recognize explicitly launched Dogit modules even in custom deployments."""
+    command = container.get("command") or []
+    if not command:
+        return None
+    binary = command[0].rsplit("/", 1)[-1]
+    return binary if binary in MODULES else None
+
+
 def discover(deployments):
     """Match the plain manifests and Helm release names, not arbitrary pods."""
     candidates = []
@@ -77,13 +86,17 @@ def discover(deployments):
         elif name == prefix + "web" and "web" in regular:
             roles = {"web": "web"}
         elif name in {prefix + module for module in MODULES}:
-            roles = {c: "app" for c in regular if c in MODULES}
+            roles = {c["name"]: "app" for c in pod.get("containers", [])
+                     if c["name"] in MODULES or module_binary(c)}
             if name == prefix + "module-runner" and "runner" in regular:
                 roles["runner"] = "runner"
         elif name == prefix + "runner" and "runner" in regular:
             roles = {"runner": "runner"}
         else:
-            continue
+            # Some modules are installed outside the Helm chart. Do not silently
+            # skip a Dogit binary merely because its Deployment has a custom name.
+            roles = {c["name"]: "app" for c in pod.get("containers", [])
+                     if module_binary(c)}
         if not roles:
             continue
         for c in pod.get("containers", []) + pod.get("initContainers", []):
@@ -156,7 +169,8 @@ def main():
     query = kube + ["get", "deployments", "-o", "json"]
     if args.selector:
         query += ["--selector", args.selector]
-    app, web, repos, targets = discover(json.loads(run(*query, capture=True))["items"])
+    deployments = json.loads(run(*query, capture=True))["items"]
+    app, web, repos, targets = discover(deployments)
     for role in ("app", "web", "runner"):
         override = getattr(args, role + "_repository")
         if override and role in repos:
@@ -191,6 +205,13 @@ def main():
     ordered = [app] + sorted(set(targets) - {app, web}) + [web]
 
     print("Source:", commit, "(includes local changes)" if dirty else "", flush=True)
+    registry_targets = [name for name, roles in targets.items()
+                        if any(c == "module-registry" for c in roles)
+                        or any(module_binary(c) == "module-registry"
+                               for item in deployments if item["metadata"]["name"] == name
+                               for c in item["spec"]["template"]["spec"].get("containers", []))]
+    print("Registry proxy targets:", ", ".join(registry_targets) or
+          "NONE (registry may be installed in another namespace or external)", flush=True)
     for name in ordered:
         print(f"  {name}: " + ", ".join(f"{c}={tags[r]}" for c, r in targets[name].items()), flush=True)
     if args.plan:
