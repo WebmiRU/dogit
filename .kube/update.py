@@ -106,6 +106,67 @@ def module_launch_patch(container, binary):
     return {"command": [executable], "args": arguments}
 
 
+def registry_launch_recovery(current, replicasets):
+    """Recover a shell wrapper lost by an earlier update, from owned revision history."""
+    name = current["metadata"]["name"]
+    pod = current["spec"]["template"]["spec"]
+    container = next((c for c in pod.get("containers", []) if c["name"] == "module"), None)
+    if not container:
+        return None
+    binary = module_alias(name, container)
+    if not binary or container.get("command") != ["/usr/local/bin/" + binary]:
+        return None
+    uid = current["metadata"]["uid"]
+    candidates = []
+    for rs in replicasets:
+        if not any(o.get("uid") == uid and o.get("kind") == "Deployment"
+                   and o.get("controller") for o in rs["metadata"].get("ownerReferences", [])):
+            continue
+        for old in rs["spec"]["template"]["spec"].get("containers", []):
+            command = old.get("command") or []
+            if old["name"] != container["name"] or not command:
+                continue
+            if command[0].rsplit("/", 1)[-1] not in ("sh", "ash"):
+                continue
+            # The faulty update replaced only command, so the script arguments
+            # must still match. Never restore an unrelated historical wrapper.
+            if (old.get("args") or []) != (container.get("args") or []):
+                continue
+            revision = int(rs["metadata"].get("annotations", {}).get("deployment.kubernetes.io/revision", "0"))
+            candidates.append((revision, old))
+    if not candidates:
+        return None
+    _, old = max(candidates, key=lambda entry: entry[0])
+    return {"name": container["name"], **module_launch_patch(old, binary)}
+
+
+def repair_registry_launch(kube, deployments, targets, plan, timeout):
+    replicasets = json.loads(run(*kube, "get", "replicasets", "-o", "json", capture=True))["items"]
+    repairs = {}
+    for item in deployments:
+        name = item["metadata"]["name"]
+        if name not in targets:
+            continue
+        patch = registry_launch_recovery(item, replicasets)
+        if patch:
+            repairs[name] = patch
+            print(f"{name}: restore previous registry module startup wrapper, keep current image", flush=True)
+    if not repairs:
+        raise ValueError("No matching historical registry startup wrapper found. Inspect container logs and launch configuration.")
+    if plan:
+        return
+    for name in repairs:
+        run(*kube, "auth", "can-i", "patch", f"deployment/{name}")
+    for name, patch in repairs.items():
+        with tempfile.TemporaryDirectory(prefix="dogit-repair-") as directory:
+            patch_file = Path(directory) / "patch.json"
+            patch_file.write_text(json.dumps({"spec": {"template": {"spec": {"containers": [patch]}}}}), encoding="utf-8")
+            run(*kube, "patch", "deployment", name, "--type=strategic", "--patch-file", str(patch_file))
+        run(*kube, "rollout", "status", f"deployment/{name}", "--timeout", timeout)
+        check_stable(kube, name)
+    print("Registry startup recovery completed.", flush=True)
+
+
 def check_stable(kube, deployment, timeout=60, stable=20):
     """Require the current Deployment's replicas to stay ready without restarting."""
     deadline = time.monotonic() + timeout
@@ -227,6 +288,8 @@ def main():
     parser.add_argument("--platform", help="Docker build platform, e.g. linux/amd64.")
     parser.add_argument("--timeout", default="300s", help="Rollout timeout per deployment.")
     parser.add_argument("--plan", action="store_true", help="Read-only preview.")
+    parser.add_argument("--repair-registry-launch", action="store_true",
+                        help="Restore matching historical registry startup wrappers without rebuilding images.")
     args = parser.parse_args()
     if not (args.kubeconfig or args.context or os.environ.get("KUBECONFIG")):
         parser.error("Specify --kubeconfig, --context or KUBECONFIG explicitly.")
@@ -235,7 +298,7 @@ def main():
         args.ssh = os.environ.get("DOGIT_SSH")
     if args.registry and args.ssh:
         parser.error("--registry and --ssh are mutually exclusive.")
-    if not args.registry and not args.ssh:
+    if not args.registry and not args.ssh and not args.repair_registry_launch:
         parser.error("Choose --ssh root@code47.ru (direct K3s import) or --registry.")
     if args.ssh and (not re.fullmatch(r"[A-Za-z0-9_.@:-]+", args.ssh) or args.ssh.startswith("-")):
         parser.error("Invalid SSH destination.")
@@ -266,6 +329,11 @@ def main():
         query += ["--selector", args.selector]
     deployments = json.loads(run(*query, capture=True))["items"]
     app, web, repos, targets = discover(deployments)
+    if args.repair_registry_launch:
+        if not args.expect_host:
+            parser.error("--repair-registry-launch requires --expect-host.")
+        repair_registry_launch(kube, deployments, targets, args.plan, args.timeout)
+        return
     for role in ("app", "web", "runner"):
         override = getattr(args, role + "_repository")
         if override and role in repos:
