@@ -70,7 +70,7 @@ func (s *Server) handleReportBuildArtifact(w http.ResponseWriter, r *http.Reques
 		s.writeError(w, r, errForbidden("this job belongs to another runner"))
 		return
 	}
-	if job.Status != store.JobRunning || len(job.Build) == 0 {
+	if !sameRunnerAttempt(r,job) || job.Status != store.JobRunning || len(job.Build) == 0 {
 		s.writeError(w, r, errBadRequest("this is not a running artifact-producing job"))
 		return
 	}
@@ -97,7 +97,7 @@ func (s *Server) handleReportBuildArtifact(w http.ResponseWriter, r *http.Reques
 	build["reference"] = req.Image
 	build["digest"] = req.Digest
 	build["pushed_at"] = time.Now().UTC().Format(time.RFC3339Nano)
-	if err := s.store.Pipelines().SetJobBuild(r.Context(), job.ID, build); err != nil {
+	if err := s.store.Pipelines().SetJobBuildForAttempt(r.Context(), job.ID, integration.ID, job.StartedAt, build); err != nil {
 		s.writeError(w, r, err)
 		return
 	}

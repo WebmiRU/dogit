@@ -923,7 +923,10 @@ func (r *PipelineRepo) finishJob(ctx context.Context, id int64, status string, d
 			UPDATE jobs AS later
 			SET status = $2, finished_at = now(), error = 'blocked by earlier stage'
 			WHERE later.pipeline_id = (SELECT pipeline_id FROM jobs WHERE id = $1)
-			  AND later.stage_order > (SELECT stage_order FROM jobs WHERE id = $1)
+			  AND (later.stage_order > (SELECT stage_order FROM jobs WHERE id = $1)
+			    OR (later.stage_order = (SELECT stage_order FROM jobs WHERE id = $1)
+			        AND later.deploy IS NOT NULL AND later.iid > (SELECT iid FROM jobs WHERE id = $1)
+			        AND (SELECT deploy IS NOT NULL FROM jobs WHERE id = $1)))
 			  AND later.status = $3
 			  AND EXISTS (
 			    SELECT 1 FROM jobs AS source
@@ -1129,8 +1132,10 @@ func (r *PipelineRepo) RetryJob(ctx context.Context, id int64) error {
 	if _, err := tx.Exec(ctx, `
 		UPDATE jobs SET status='pending', finished_at=NULL, error='', duration_ms=0,
 		  deploy_progress=NULL, attempt_no=attempt_no+1, queue_priority_since=now()
-		WHERE pipeline_id=$1 AND stage_order>$2 AND status='skipped' AND started_at IS NULL
-		  AND (error='' OR error='blocked by earlier stage')`,pipelineID,stage); err != nil { return err }
+		WHERE pipeline_id=$1 AND (stage_order>$2 OR (stage_order=$2 AND deploy IS NOT NULL
+		  AND iid>(SELECT iid FROM jobs WHERE id=$3) AND (SELECT deploy IS NOT NULL FROM jobs WHERE id=$3)))
+		  AND status='skipped' AND started_at IS NULL
+		  AND (error='' OR error='blocked by earlier stage')`,pipelineID,stage,id); err != nil { return err }
 	// A pending deploy must not retain old build ticks from a failed attempt.
 	if _, err := tx.Exec(ctx, `
 		UPDATE jobs SET deploy_progress=NULL, attempt_no=attempt_no+1
@@ -1146,11 +1151,11 @@ func (r *PipelineRepo) JobByIID(ctx context.Context, pipelineID int64, iid int) 
 	err := r.s.pool.QueryRow(ctx, `
 		SELECT j.id, j.pipeline_id, j.iid, j.name, j.stage, j.status, j.image, j.script,
 		       j.allow_failure, j.started_at, j.finished_at, j.duration_ms, j.created_at, j.error,
-		       j.stage_order, j.queue_priority
+		       j.stage_order, j.queue_priority, j.attempt_no
 		FROM jobs j WHERE j.pipeline_id = $1 AND j.iid = $2`, pipelineID, iid,
 	).Scan(&job.ID, &job.PipelineID, &job.IID, &job.Name, &job.Stage, &job.Status,
 		&job.Image, &job.Script, &job.AllowFailure, &job.StartedAt, &job.FinishedAt,
-		&job.DurationMS, &job.CreatedAt, &job.Error, &job.StageOrder, &job.QueuePriority)
+		&job.DurationMS, &job.CreatedAt, &job.Error, &job.StageOrder, &job.QueuePriority, &job.AttemptNo)
 	if errors.Is(err, pgxNoRows) {
 		return nil, ErrNotFound
 	}
@@ -1298,4 +1303,37 @@ func jsonbOf(value any) (any, error) {
 		return nil, nil
 	}
 	return value, nil
+}
+
+// CancelPendingJobs withdraws only work not yet claimed. Active work retains its
+// owner and lease; a deployment already applying manifests is never killed here.
+// The last active job finalizes the canceled pipeline in finishJob.
+func (r *PipelineRepo) CancelPendingJobs(ctx context.Context, pipelineID int64) (int64, error) {
+	tx, err := r.s.pool.Begin(ctx)
+	if err != nil { return 0, err }
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT id FROM jobs WHERE pipeline_id=$1 ORDER BY id FOR UPDATE`, pipelineID); err != nil { return 0, err }
+	if _, err := tx.Exec(ctx, `SELECT id FROM pipelines WHERE id=$1 FOR UPDATE`, pipelineID); err != nil { return 0, err }
+	tag, err := tx.Exec(ctx, `UPDATE jobs SET status='canceled', finished_at=now(),
+	    error='canceled before execution by user', lease_until=NULL
+	    WHERE pipeline_id=$1 AND status='pending'`, pipelineID)
+	if err != nil { return 0, err }
+	if tag.RowsAffected() > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE pipelines SET status='canceled', finished_at=now()
+		    WHERE id=$1 AND NOT EXISTS (SELECT 1 FROM jobs WHERE pipeline_id=$1 AND status IN ('pending','running'))`, pipelineID); err != nil { return 0, err }
+	}
+	if err := tx.Commit(ctx); err != nil { return 0, err }
+	return tag.RowsAffected(), nil
+}
+
+// SetJobBuildForAttempt rejects an artifact arriving after ownership was lost,
+// even if a retry has already been claimed by the very same runner.
+func (r *PipelineRepo) SetJobBuildForAttempt(ctx context.Context, id int64, runner uuid.UUID, started *time.Time, build map[string]any) error {
+	raw, err := jsonbOf(build)
+	if err != nil { return err }
+	tag, err := r.s.pool.Exec(ctx, `UPDATE jobs SET build=$2 WHERE id=$1 AND runner_id=$3
+	    AND started_at=$4 AND status='running' AND (lease_until IS NULL OR lease_until>now())`, id, raw, runner, started)
+	if err != nil { return err }
+	if tag.RowsAffected()==0 { return ErrJobNotActive }
+	return nil
 }

@@ -445,6 +445,7 @@ func (s *Server) projectRoutes() chi.Router {
 	projects.Post(base+"/pipelines", s.handleCreatePipeline)
 	projects.Get(base+"/pipelines", s.handleListPipelines)
 	projects.Get(base+"/pipelines/{pipelineIID}", s.handleGetPipeline)
+	projects.Post(base+"/pipelines/{pipelineIID}/cancel-pending", s.handleCancelPendingPipeline)
 	projects.Get(base+"/pipelines/{pipelineIID}/jobs/{jobIID}/log", s.handleJobLog)
 	projects.Post(base+"/pipelines/{pipelineIID}/jobs/{jobIID}/retry", s.handleRetryJob)
 

@@ -528,3 +528,25 @@ func TestHealthyLeaseNotReapedByJobAge(t *testing.T) {
 	names,err:=st.Pipelines().ReapStaleJobs(ctx,time.Minute)
 	if err!=nil||len(names)!=0{t.Fatalf("live long job reaped: %v %v",names,err)}
 }
+
+
+func TestCancelPendingDoesNotInterruptActiveWork(t *testing.T) {
+	st:=dbtest.Open(t)
+	ctx:=context.Background()
+	project:=dbtest.NewProject(t,st,"cancel-pending",nil)
+	run,err:=st.Pipelines().CreatePipeline(ctx,project.ID,"main","abc","manual",nil,nil,store.Commit{},[]store.Job{
+		{Name:"build",Stage:"build"}, {Name:"deploy",Stage:"deploy",StageOrder:1,Deploy:map[string]any{"Target":"prod"}},
+	})
+	if err!=nil{t.Fatal(err)}
+	job,err:=st.Pipelines().ClaimLeasedJob(ctx,uuid.New(),nil)
+	if err!=nil{t.Fatal(err)}
+	n,err:=st.Pipelines().CancelPendingJobs(ctx,run.ID)
+	if err!=nil||n!=1{t.Fatalf("canceled %d: %v",n,err)}
+	current,err:=st.Pipelines().PipelineByID(ctx,run.ID)
+	if err!=nil||current.FinishedAt!=nil{t.Fatalf("pipeline closed while active: %+v %v",current,err)}
+	if err:=st.Pipelines().FinishRunnerJob(ctx,job.ID,*job.RunnerID,job.StartedAt,store.JobSuccess,time.Second,"");err!=nil{t.Fatal(err)}
+	current,err=st.Pipelines().PipelineByID(ctx,run.ID)
+	if err!=nil||current.FinishedAt==nil||current.Status!=store.PipelineCanceled{t.Fatalf("pipeline not canceled: %+v %v",current,err)}
+	ids,err:=st.Pipelines().ReadyDeployPipelines(ctx,0,10)
+	if err!=nil||len(ids)!=0{t.Fatalf("canceled deploy ready: %v %v",ids,err)}
+}

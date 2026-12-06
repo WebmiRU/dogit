@@ -283,6 +283,18 @@ async function downloadLogs(run: ModulePipeline) {
   }
 }
 
+async function cancelPending(run: ModulePipeline) {
+  closeActions()
+  if (!window.confirm('Отменить ожидающие задачи? Уже выполняющиеся задачи продолжат работу.')) return
+  try {
+    const result = await api.post<{ canceled: number }>(`/projects/${apiRef.value}/pipelines/${run.iid}/cancel-pending`, {})
+    notify(`Отменено ожидающих задач: ${result.canceled}`, { type: 'success' })
+    await load(true)
+  } catch (caught) {
+    notify(caught instanceof ApiError ? caught.message : 'Не удалось отменить задачи', { type: 'error', timer: 0 })
+  }
+}
+
 async function retryFailed(run: ModulePipeline) {
   closeActions()
   const jobs = failedJobs(run)
@@ -754,6 +766,14 @@ watch(() => props.projectPath, () => load())
         >
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5v9"/><path d="m6.5 8.5 3.5 3.5 3.5-3.5"/><path d="M3.5 13.5v3h13v-3"/></svg>
           {{ downloadingLogs === openActions ? 'Подготовка логов…' : 'Скачать лог' }}
+        </button>
+        <button
+          v-if="pipelines.some(run => run.iid === openActions && jobsOf(run).some(job => job.status === 'pending'))"
+          type="button"
+          role="menuitem"
+          @click="cancelPending(pipelines.find(run => run.iid === openActions)!)"
+        >
+          Отменить ожидающие задачи
         </button>
         <button
           v-if="pipelines.some(run => run.iid === openActions && failedJobs(run).length > 0)"

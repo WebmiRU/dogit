@@ -1411,7 +1411,7 @@ func (s *Server) handleJobKey(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, errForbidden("this job belongs to another runner"))
 		return
 	}
-	if job.Status != store.JobRunning {
+	if !sameRunnerAttempt(r, job) || job.Status != store.JobRunning {
 		s.writeError(w, r, errBadRequestf("this job is %q, not running", job.Status))
 		return
 	}
@@ -1489,7 +1489,7 @@ func (s *Server) handleJobProgress(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	if latest.Status != store.JobRunning || latest.FinishedAt != nil {
+	if !sameRunnerAttempt(r, latest) || latest.Status != store.JobRunning || latest.FinishedAt != nil {
 		s.writeJSON(w, r, http.StatusNoContent, nil)
 		return
 	}
@@ -1886,7 +1886,7 @@ func (s *Server) handleAppendJobLog(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, errNotFound("no such job"))
 		return
 	}
-	if job.RunnerID == nil || *job.RunnerID != integration.ID {
+	if !sameRunnerAttempt(r, job) || job.RunnerID == nil || *job.RunnerID != integration.ID || job.Status != store.JobRunning {
 		s.writeError(w, r, errForbidden("this job belongs to another runner"))
 		return
 	}
@@ -2290,4 +2290,21 @@ func jobView(r *http.Request, job *store.Job) map[string]any {
 		view["error"] = job.Error
 	}
 	return view
+}
+
+// handleCancelPendingPipeline withdraws waiting tasks without claiming to have
+// stopped a process or a Kubernetes operation that is still active.
+func (s *Server) handleCancelPendingPipeline(w http.ResponseWriter, r *http.Request) {
+	project, _, err := s.projectWithAccess(r, store.ActionTriggerCI)
+	if err != nil { s.writeError(w,r,err); return }
+	iid, err := strconv.Atoi(pathParam(r,"pipelineIID"))
+	if err != nil { s.writeError(w,r,errBadRequest("a pipeline number is required")); return }
+	run, err := s.store.Pipelines().PipelineByIID(r.Context(),project.ID,iid)
+	if err != nil { s.writeError(w,r,errNotFound("no such pipeline"));return }
+	count, err := s.store.Pipelines().CancelPendingJobs(r.Context(),run.ID)
+	if err != nil { s.writeError(w,r,err);return }
+	s.publishPipeline(r.Context(),project.ID,userFrom(r.Context()),models.EventPipelineUpdated,map[string]any{
+	    "pipeline_id":run.ID,"run_finished":!s.runStillHasWork(r.Context(),run.ID),
+	})
+	s.writeJSON(w,r,http.StatusOK,map[string]any{"canceled":count})
 }
