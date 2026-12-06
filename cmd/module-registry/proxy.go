@@ -314,10 +314,29 @@ func (registry *registry) serveToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	project, scopes := parseScope(r.URL.Query().Get("scope"))
-	if project == "" {
+	repositories, scopes := parseScope(strings.Join(r.URL.Query()["scope"], " "))
+	if len(repositories) == 0 {
 		registryError(w, http.StatusBadRequest, "no_such_project", "no repository was asked for")
 		return
+	}
+
+	// Docker supplies repository names, not Dogit project paths. Use the same
+	// ownership resolution as the registry proxy before exchanging credentials.
+	// A token is scoped to one project, so every requested repository must
+	// resolve to that project (including multiple named outputs).
+	project := ""
+	for _, repository := range repositories {
+		owner, err := registry.ownerOf(r.Context(), repository)
+		if err != nil {
+			log.Printf("module-registry: token ownership lookup for %q: %v", repository, err)
+			registryError(w, http.StatusBadGateway, "core_unavailable", "dogit is not answering")
+			return
+		}
+		if owner == "" || (project != "" && owner != project) {
+			registryError(w, http.StatusUnauthorized, "authentication_required", "repository scope is not authorized")
+			return
+		}
+		project = owner
 	}
 
 	token, username, err := registry.core.signIn(r.Context(), login, password, project, scopes)
@@ -337,18 +356,22 @@ func (registry *registry) serveToken(w http.ResponseWriter, r *http.Request) {
 // parseScope reads what a client asked for.
 //
 // A client asks in the form "repository:<name>:pull,push", once per repository.
-// Several are allowed and all are honoured: a login that pulls from one project
-// and pushes to another should not need a second round trip.
-func parseScope(raw string) (project string, scopes []string) {
+// Multiple repository scopes are allowed only within the same owning project.
+func parseScope(raw string) (repositories []string, scopes []string) {
 	seen := map[string]bool{}
+	names := map[string]bool{}
 
 	for _, entry := range strings.Fields(raw) {
 		parts := strings.SplitN(entry, ":", 3)
 		if len(parts) != 3 || parts[0] != "repository" {
 			continue
 		}
-		if project == "" {
-			project = parts[1]
+		if parts[1] == "" {
+			continue
+		}
+		if !names[parts[1]] {
+			repositories = append(repositories, parts[1])
+			names[parts[1]] = true
 		}
 		for _, action := range strings.Split(parts[2], ",") {
 			seen[action] = true
@@ -363,7 +386,7 @@ func parseScope(raw string) (project string, scopes []string) {
 	if len(scopes) == 0 {
 		scopes = []string{"pull"}
 	}
-	return project, scopes
+	return repositories, scopes
 }
 
 // registry keeps what one instance of this module knows.
