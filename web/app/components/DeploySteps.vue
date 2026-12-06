@@ -16,6 +16,7 @@
  * "applying manifests" reads as though the image arrived from nowhere.
  */
 import type { DeployProgress } from '~/types/pipeline'
+import { phaseState, terminalStatus, type StepState } from '~/utils/deploy-state'
 
 /** One step, as the core described it. */
 interface PlannedStep {
@@ -37,17 +38,7 @@ const props = defineProps<{
    * there is nothing to stand for.
    */
   live?: boolean
-  /**
-   * The operation's own status, when the page knows it.
-   *
-   * Needed because "not running" is not "over". A step that an operation never reached is drawn
-   * as done once the operation is over — a deployment that ended well had nothing left to do in
-   * that step — but a deployment that was *refused*, or is still queued, has not reached it and
-   * never will, and drawing it done is the page claiming work that was never going to happen. It
-   * came from a card that had done nothing at all showing every one of its eight steps ticked off.
-   *
-   * Empty means a run that began, which is what a caller that does not track status describes.
-   */
+  /** Durable operation status; terminal does not imply phase success. */
   status?: string
   /**
    * The steps this deployment will go through, in order.
@@ -68,13 +59,6 @@ const props = defineProps<{
    */
   activePhases?: string[]
 }>()
-
-// `skipped` is a step the operation never got to, because it was cut short. Not the same as
-// `waiting`: waiting is a step still to come, and on a finished operation there is nothing still
-// to come. It was in the code and not in this list, which is why a step nobody reached was drawn
-// in the colour of a step that had not started yet — the one reading that is wrong for a
-// deployment that stopped.
-type StepState = 'done' | 'now' | 'failed' | 'waiting' | 'skipped'
 
 interface Step {
   key: string
@@ -194,7 +178,14 @@ const lastHeard = computed(() => {
   for (const one of props.seen ?? []) {
     if (one?.phase) said.set(one.phase, one)
   }
-  if (props.progress?.phase) said.set(props.progress.phase, props.progress)
+  if (props.progress?.phase) {
+    const previous = said.get(props.progress.phase)
+    // The durable phase history can contain the final closure while the snapshot's
+    // top-level message still describes an earlier point in that phase.
+    if (!previous?.finished && !previous?.failed || props.progress.finished || props.progress.failed) {
+      said.set(props.progress.phase, props.progress)
+    }
+  }
   return said
 })
 
@@ -226,102 +217,19 @@ const steps = computed<Step[]>(() => {
     ? [...(props.activePhases ?? (lastNamed && !wasSaid.get(lastNamed)?.finished ? [lastNamed] : []))]
     : []
 
-  const nowAt = order.value.findIndex((one) => one.key === lastNamed)
-
-  // How far it got, which is not the same question as where it is now.
-  //
-  // The last thing said about a finished operation carries no phase in it, so asking
-  // "which step is current" at the end answers "none" — and a list that takes that
-  // for its high-water mark loses every tick it had earned and paints the whole
-  // operation grey. The furthest step ever mentioned is the one that knows.
-  let reachedAt = nowAt
-  for (const key of wasSaid.keys()) {
-    const at = order.value.findIndex((one) => one.key === key)
-    if (at > reachedAt) reachedAt = at
-  }
-
-  // Whether the operation is over, and this asks the page rather than the message.
-  //
-  // It used to be decided by the phase being empty, which is wrong: a module says a
-  // great many things without naming a phase while it is still working, and every one
-  // of them ended the list early — steps painted green that were never touched, and an
-  // arrow that had already left. A page that is showing a live operation knows it is
-  // live; only a page describing a finished one may call it finished.
-  //
-  // It also used to ask the message as well, on the grounds that a line naming a phase
-  // means work is still going. It does not: a deployment that ended on a rollout leaves
-  // its last stored line still naming it, and asking made every finished operation look
-  // unfinished — so the step the arrow was last on stayed drawn as never reached, blue,
-  // beside a log saying it finished. The page knows; the message does not.
-  // Whether this operation is over: it is not running, nothing it said is still open, and it is
-  // not waiting to begin.
-  //
-  // The waiting part is the same distinction as saying it differently — `!live` also covers an
-  // operation queued behind another one, and painting the steps it has not reached as done is
-  // saying a place that has not been deployed to has been. "Waiting" with every step ticked is a
-  // card answering a question nobody asked.
-  const waiting = props.status === 'pending' && !props.live &&
-    (props.activePhases?.length ?? 0) === 0
-  const neverBegan = props.status === 'refused' || props.status === 'skipped'
-  const over = !props.live && !waiting && !neverBegan &&
-    (props.activePhases?.length ?? 0) === 0
-
-  // Whether anything went wrong, which decides what an unreached step means.
-  //
-  // After a deployment that ended well, a step nobody reached had nothing to do — the
-  // old pods were already gone, or there was nothing to retire. Drawing that grey says
-  // something did not happen, and beside nine green dots it is the one that reads as a
-  // problem. It is only a skipped step when the operation was cut short, and then grey
-  // is exactly right.
-  const anythingFailed = [...wasSaid.values()].some((one) => one.failed)
-
-  const isImagePhase = (key: string) =>
-    key === 'build' || key.startsWith('build:') ||
-    key === 'push' || key.startsWith('push:')
-
-  const nextImagePhase = (key: string): string => {
-    if (key === 'build') return 'push'
-    if (key.startsWith('build:')) return 'push:' + key.slice('build:'.length)
-    return ''
-  }
-
-  return order.value.map((step, position) => {
+  const terminal = terminalStatus(props.status)
+  return order.value.map((step) => {
     const heard = wasSaid.get(step.key)
-    let state: StepState = 'waiting'
-
-    // Images can build/push in parallel. Progress on one must not make a different
-    // image's step green simply because it appears earlier in the plan.
-    if (heard?.failed) state = 'failed'
-    else if (heard?.finished) state = 'done'
-    else if (now.includes(step.key)) state = 'now'
-    else if (isImagePhase(step.key)) {
-      const pushed = nextImagePhase(step.key)
-      if (pushed && wasSaid.has(pushed)) state = 'done'
-      else if (over && heard) state = anythingFailed ? 'skipped' : 'done'
-      else if (over && anythingFailed && !heard) state = 'skipped'
-    }
-    // Reaching a step includes being on it, once the operation is over.
-    //
-    // While it runs, the furthest step mentioned is the one the arrow is on and everything
-    // before it is done. When it ends, that step ran too — it is the last thing that happened —
-    // and holding it back leaves the operation's final step drawn as never reached, on a card
-    // that says it succeeded. A blue dot and the word "Success" are two answers to one
-    // question, and it is the blue one that is being read.
-    else if (reachedAt > -1 && (position < reachedAt || (over && position === reachedAt))) state = 'done'
-    // And what an operation never reached is drawn as not reached, not as done.
-    //
-    // `reachedAt` is -1 when nothing about this operation was ever heard, and every position is
-    // greater than -1, so an operation that reached nothing came out with every step ticked off —
-    // a refused deployment showing eight finished steps and nothing else wrong with it. A step
-    // that has not been reached has not been reached, whether or not the operation is over.
-    else if (over && reachedAt > -1 && position > reachedAt) state = anythingFailed ? 'skipped' : 'done'
-
+    const state = phaseState(heard, now.includes(step.key), props.live === true, terminal)
+    const detail = state === 'skipped'
+      ? (heard ? [heard.message, 'Завершение не подтверждено'].filter(Boolean).join(' — ') : 'Не выполнялось')
+      : heard?.message
     return {
       key: step.key,
       label: step.label,
       state,
-      detail: heard?.message,
-      counts: countsIn(heard),
+      detail,
+      counts: state === 'now' ? countsIn(heard) : null,
     }
   })
 })

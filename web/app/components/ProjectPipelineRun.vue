@@ -716,6 +716,8 @@ watch(() => props.runIid, async () => {
             v-if="visibleProgress[selectedJob.id]"
             :progress="visibleProgress[selectedJob.id] ?? null"
             :seen="deploySeen[selectedJob.id]"
+            :live="selectedJob.status === 'running'"
+            :status="selectedJob.status"
           />
           <details v-if="selectedJob.script?.length" class="script p2-script">
             <summary class="muted small">Скрипт ({{ selectedJob.script.length }} строк)</summary>

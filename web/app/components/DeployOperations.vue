@@ -15,6 +15,7 @@
 // draws an empty page for a project that is mid-deploy.
 <script setup lang="ts">
 import type { DeployProgress } from '~/types/pipeline'
+import { operationActivity, mergeOperationState, terminalStatus } from '~/utils/deploy-state'
 
 import DeployLog from './DeployLog.vue'
 import DeploySteps from './DeploySteps.vue'
@@ -200,44 +201,11 @@ function reorder(answer: OperationsAnswer, revisionAtStart: Record<number, numbe
   const wasQueued = new Set(operations.value.filter((one) => one.queued).map((one) => one.job_id))
   // The core's queue state is authoritative. A progress snapshot may contain phases from before
   // the job started waiting; that is history, not evidence it is running now.
-  const normalize = (operation: DeployOperation): DeployOperation => {
-    // The durable job status and timestamps outrank a progress snapshot. A finished or
-    // queued job can retain old phases after a retry or a previous rollout; that history
-    // cannot turn it into work that is running now.
-    if (operation.queued || operation.finished_at != null ||
-      ['success', 'failed', 'error', 'refused', 'skipped', 'superseded',
-        'canceled', 'interrupted', 'abandoned'].includes(operation.status)) {
-      return operation
-    }
-    if (!operation.progress || typeof operation.progress !== 'object') return operation
-    const progress = operation.progress
-    const activePhases = Array.isArray(progress.active_phases)
-      ? progress.active_phases.filter((phase) => typeof phase === 'string' && phase !== '')
-      : []
-    const history = Array.isArray(progress.phase_history)
-      ? progress.phase_history.filter((line): line is Record<string, unknown> =>
-        Boolean(line) && typeof line === 'object')
-      : []
-    // Older snapshots may have a phase history but no active_phases field. Restore
-    // the open set instead of a boolean, so simultaneous image jobs stay distinguishable.
-    const activeFromHistory = history
-      .filter((line) => typeof line.phase === 'string' && line.phase !== '' && line.finished !== true)
-      .map((line) => String(line.phase))
-    const active = activePhases.length > 0
-      ? activePhases
-      : [...new Set(activeFromHistory.length > 0
-          ? activeFromHistory
-          : (typeof progress.phase === 'string' && progress.phase !== '' && progress.finished !== true
-              ? [progress.phase]
-              : []))]
-    if (active.length === 0) return operation
-    // Image work prepares the deployment; it is not the rollout itself.
-    const preparing = active.every(isImagePhase)
-    return preparing
-      ? { ...operation, status: 'pending', running: false, queued: false }
-      : { ...operation, status: 'running', running: true, queued: false }
-  }
-  const next = [...(answer.active ?? []), ...(answer.finished ?? [])].map(normalize)
+  const previous = new Map(operations.value.map((one) => [one.job_id, one]))
+  const next = [...(answer.active ?? []), ...(answer.finished ?? [])].map((operation) =>
+    mergeOperationState(operation, previous.get(operation.job_id),
+      (progressRevision[operation.job_id] ?? 0) > (revisionAtStart[operation.job_id] ?? 0)),
+  )
   operations.value = next
   // A queued card can have its log open when it is promoted. Read the persisted preamble again so
   // the live log keeps the queue message and the core's setup lines before socket progress begins.
@@ -261,7 +229,7 @@ function reorder(answer: OperationsAnswer, revisionAtStart: Record<number, numbe
   // told otherwise and the core says the same, and the two agreeing is the normal case.
   const restored = { ...watching.value }
   for (const operation of next) {
-    if (!isLiveOperation(operation) || !operation.progress) continue
+    if (!operation.progress) continue
     const snapshot = lateProgress(operation)
     if (!snapshot) continue
 
@@ -271,8 +239,9 @@ function reorder(answer: OperationsAnswer, revisionAtStart: Record<number, numbe
       continue
     }
 
-    const heard = new Set(mine.seen.map((line) => `${line.phase}\u0000${line.message}`))
-    const missing = snapshot.seen.filter((line) => !heard.has(`${line.phase}\u0000${line.message}`))
+    const identity = (line: DeployProgress) => JSON.stringify([line.phase, line.message, line.finished, line.failed])
+    const heard = new Set(mine.seen.map(identity))
+    const missing = snapshot.seen.filter((line) => !heard.has(identity))
     const liveChangedDuringFetch =
       (progressRevision[operation.job_id] ?? 0) > (revisionAtStart[operation.job_id] ?? 0)
     restored[operation.job_id] = {
@@ -282,8 +251,8 @@ function reorder(answer: OperationsAnswer, revisionAtStart: Record<number, numbe
       // snapshot. Otherwise the snapshot is authoritative: unioning the two sets could
       // resurrect an image-build phase that had already closed.
       progress: liveChangedDuringFetch ? mine.progress : snapshot.progress,
-      seen: liveChangedDuringFetch ? [...missing, ...mine.seen] : [...mine.seen, ...missing],
-      phases: liveChangedDuringFetch ? mine.phases : snapshot.phases,
+      seen: liveChangedDuringFetch ? [...missing, ...mine.seen] : [...mine.seen, ...snapshot.seen],
+      phases: isTerminal(operation) ? [] : liveChangedDuringFetch ? mine.phases : snapshot.phases,
     }
   }
   watching.value = restored
@@ -355,31 +324,21 @@ function isImagePhase(phase: string): boolean {
     phase === 'push' || phase.startsWith('push:')
 }
 
-const terminalStatuses = [
-  'success', 'failed', 'error', 'refused', 'skipped', 'superseded',
-  'canceled', 'interrupted', 'abandoned',
-]
-
 function isTerminal(operation: DeployOperation): boolean {
-  return operation.finished_at != null || terminalStatuses.includes(operation.status)
+  return operation.finished_at != null || terminalStatus(operation.status)
 }
 
-/** Preparing is a durable operation that has not started doing any work yet. */
+function activityOf(operation: DeployOperation) {
+  const known = knows(operation)
+  return operationActivity(operation, known?.seen, known?.phases)
+}
+
 function isPreparing(operation: DeployOperation): boolean {
-  if (isTerminal(operation)) return false
-  // The queue is still pre-work, even if an older attempt left progress in the snapshot.
-  if (operation.queued) return true
-  if (operation.running || operation.status === 'running') return false
-  // Any open phase means work has begun. Image build and push are work just as rollout is.
-  if ((knows(operation)?.phases.length ?? 0) > 0) return false
-  return operation.status === 'pending'
+  return activityOf(operation) === 'preparing'
 }
 
-/** Working means either a started job or any open phase, including build/push. */
 function isWorking(operation: DeployOperation): boolean {
-  if (isTerminal(operation) || operation.queued) return false
-  return operation.running || operation.status === 'running' ||
-    (knows(operation)?.phases.length ?? 0) > 0
+  return activityOf(operation) === 'working'
 }
 
 /** Explain why this operation has not started yet. */
@@ -434,8 +393,11 @@ function note(payload: Record<string, unknown>) {
   }
 
   const already = watching.value[jobID]
-  const phases = new Set(already?.phases ?? [])
-  if (said.phase) {
+  const reported = Array.isArray(payload.active_phases)
+    ? payload.active_phases.filter((phase): phase is string => typeof phase === 'string' && phase !== '')
+    : undefined
+  const phases = new Set(reported ?? already?.phases ?? [])
+  if (reported === undefined && said.phase) {
     if (said.finished) phases.delete(said.phase)
     else phases.add(said.phase)
   }
@@ -476,9 +438,8 @@ function note(payload: Record<string, unknown>) {
   // A progress event is proof this job has actually begun. The queued record remains in
   // operations until the next list fetch otherwise, and the card keeps saying Waiting while
   // its arrows and log are already moving.
-  const imagePreparation = phases.size > 0
-    ? [...phases].every(isImagePhase)
-    : isImagePhase(said.phase)
+  const imagePreparation = !existingOperation?.running && existingOperation?.started_at == null &&
+    (phases.size > 0 ? [...phases].every(isImagePhase) : isImagePhase(said.phase))
 
   if (existingOperation) {
     operations.value = operations.value.map((one) => one.job_id === jobID
@@ -728,13 +689,13 @@ function verdictOf(operation: DeployOperation): string {
  * either of them is quoting the column rather than answering the reader's question.
  */
 function failedPhase(operation: DeployOperation): boolean {
-  if (operation.queued) return false
+  if (operation.queued || isTerminal(operation)) return false
   const progress = knows(operation)
   return Boolean(progress?.seen.some((one) => one.failed) && progress.phases.length === 0)
 }
 
 function stateOf(operation: DeployOperation): string {
-  if (operation.queued || isPreparing(operation)) return 'Подготовка'
+  if (isPreparing(operation)) return 'Подготовка'
   if (failedPhase(operation)) return 'Не удалось'
   if (isWorking(operation)) return 'Выполняется'
   if (operation.status === 'refused') return 'Отклонено'
@@ -747,7 +708,7 @@ function stateOf(operation: DeployOperation): string {
 }
 
 function badgeClassOf(operation: DeployOperation): string {
-  if (operation.queued || isPreparing(operation)) return 'badge-neutral'
+  if (isPreparing(operation)) return 'badge-neutral'
   if (failedPhase(operation)) return 'badge-danger'
   if (isWorking(operation)) return 'badge-warning'
   return tone[operation.status] ?? 'badge-neutral'
@@ -761,13 +722,14 @@ function badgeClassOf(operation: DeployOperation): string {
  * to decide which of them to believe.
  */
 function edgeOf(operation: DeployOperation): string {
-  if (operation.queued || isPreparing(operation)) return 'preparing'
+  if (isPreparing(operation)) return 'preparing'
   if (failedPhase(operation)) return 'failed'
   if (isWorking(operation)) return 'live'
   if (operation.status === 'refused' || operation.status === 'superseded' ||
-    operation.status === 'skipped') {
+    operation.status === 'skipped' || operation.status === 'canceled' || operation.status === 'interrupted') {
     return 'dismissed'
   }
+  if (['failed', 'error', 'abandoned'].includes(operation.status)) return 'failed'
   return ''
 }
 
@@ -1004,7 +966,6 @@ function lateProgress(operation: DeployOperation): Watching | null {
   // "is it running", and that is true of every card under way — so the note the core kept
   // would be thrown away on exactly the cards it was kept for, and a page opened during a
   // rollout would be back to seven steps with nothing marked.
-  if (operation.queued) return null
   const said = operation.progress
   if (!said || typeof said !== 'object') return null
 
@@ -1049,7 +1010,7 @@ function lateProgress(operation: DeployOperation): Watching | null {
     // No clock: this card was not watched, and inventing a start time would put a duration
     // on the page that nobody observed.
     seen,
-    phases: active,
+    phases: isTerminal(operation) || operation.queued ? [] : active,
     since: 0,
   }
 }
