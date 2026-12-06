@@ -328,6 +328,7 @@ func (s *Server) carryOutDeploy(ctx context.Context, job *store.Job, run *store.
 				ok := false
 				if err == nil { ok, err = s.store.Pipelines().RenewDeployLease(check, job.ID) }
 				cancel()
+				if workCtx.Err() != nil { return }
 				if err != nil || !ok {
 					close(lockLost)
 					cancelWork()
@@ -713,7 +714,8 @@ func (s *Server) pendingDeploy(ctx context.Context, pipelineID int64) (*store.Jo
 	unfinished, failed := 0, false
 	for index := range jobs {
 		job := jobs[index]
-		if job.ID == deploy.ID || job.StageOrder >= deploy.StageOrder {
+		if job.ID == deploy.ID || job.StageOrder > deploy.StageOrder ||
+			(job.StageOrder == deploy.StageOrder && (job.Deploy == nil || job.IID >= deploy.IID)) {
 			continue
 		}
 		switch job.Status {

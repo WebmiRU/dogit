@@ -48,3 +48,7 @@ jobs:
         run: docker network inspect dogit_default >/dev/null 2>&1 || docker network create dogit_default
       - name: Test all packages with a fresh database per package
         run: bash ./scripts/test-fresh-db.sh
+
+      - name: Test independent BuildKit runner module
+        working-directory: runner
+        run: go test ./...

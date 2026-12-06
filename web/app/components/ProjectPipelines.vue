@@ -217,7 +217,7 @@ function jobsOf(run: ModulePipeline): PipelineStageJob[] {
 }
 
 function failedJobs(run: ModulePipeline): PipelineStageJob[] {
-  return jobsOf(run).filter((job) => job.status === 'failed')
+  return jobsOf(run).filter((job) => ['failed', 'interrupted', 'canceled'].includes(job.status))
 }
 
 function toggleActions(run: ModulePipeline, event: MouseEvent) {
@@ -675,7 +675,7 @@ watch(() => props.projectPath, () => load())
                     class="pop-retry"
                     :title="`Повторить ${entry.name}`"
                     :aria-label="`Повторить ${entry.name}`"
-                    :disabled="entry.status === 'running' || entry.status === 'pending'"
+                    :disabled="!['failed', 'interrupted', 'canceled', 'abandoned'].includes(entry.status)"
                     @click="retry(run, entry)"
                   ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v6h6"/><path d="M21 12a9 9 0 0 0-15-6.7L3 8"/><path d="M21 22v-6h-6"/><path d="M3 12a9 9 0 0 0 15 6.7L21 16"/></svg></button>
                 </div>

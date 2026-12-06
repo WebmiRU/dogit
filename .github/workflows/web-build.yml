@@ -28,5 +28,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install dependencies
         run: npm ci
+      - name: Run frontend state regression tests
+        run: npm test
       - name: Build the static frontend
         run: npm run build

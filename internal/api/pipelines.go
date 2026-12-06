@@ -843,9 +843,21 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.store.Pipelines().RetryJob(r.Context(), job.ID); err != nil {
+		if errors.Is(err, store.ErrUnsafeRetry) { s.writeError(w, r, errBadRequest(err.Error())); return }
 		s.writeError(w, r, err)
 		return
 	}
+	current, err := s.store.Pipelines().JobByID(r.Context(), job.ID)
+	if err != nil { s.writeError(w,r,err); return }
+	// Restore the fresh attempt from the durable snapshot, not cached phase memory.
+	s.phaseUpdateMu.Lock()
+	s.closePhases(job.ID)
+	if siblings, err := s.store.Pipelines().JobsOfPipeline(r.Context(), pipeline.ID); err == nil {
+		for _, sibling := range siblings { if sibling.Deploy != nil { s.closePhases(sibling.ID) } }
+	}
+	s.phaseUpdateMu.Unlock()
+	s.announceWork(r.Context())
+	s.startDeployIfReady(context.WithoutCancel(r.Context()),pipeline.ID)
 
 	s.log.Info("job retried", "project", project.Path, "pipeline", pipeline.IID, "job", job.Name)
 	s.publishPipeline(r.Context(), project.ID, userFrom(r.Context()), models.EventPipelineUpdated, map[string]any{
@@ -861,7 +873,7 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notifyEvent(r.Context(), "job.retried", retried, notificationSummary(retried, project))
 
-	s.writeJSON(w, r, http.StatusOK, map[string]any{"job": jobView(r, job)})
+	s.writeJSON(w, r, http.StatusOK, map[string]any{"job": jobView(r, current)})
 }
 
 // pendingJobCount is how deep the queue is, or nil when that cannot be read.
@@ -1680,16 +1692,22 @@ func (s *Server) handleFinishJob(w http.ResponseWriter, r *http.Request) {
 	// anything has a log with nothing in it, and a page that can say only "failed"
 	// sends the reader somewhere else to find out why.
 	reason := strings.TrimSpace(req.Error)
-	if err := s.store.Pipelines().FinishRunnerJob(r.Context(), jobID, integration.ID, job.StartedAt, status, duration, reason); err != nil {
+	attempt := job.StartedAt
+	if raw := r.Header.Get("X-Dogit-Job-Attempt"); raw != "" {
+		parsed, err := time.Parse(time.RFC3339Nano,raw)
+		if err != nil { s.writeError(w,r,errBadRequest("invalid attempt"));return }
+		attempt = &parsed
+	}
+	if err := s.store.Pipelines().FinishRunnerJob(r.Context(), jobID, integration.ID, attempt, status, duration, reason); err != nil {
 		if errors.Is(err, store.ErrJobNotActive) {
 			// Completion may have been committed before the previous HTTP response was lost.
 			current, readErr := s.store.Pipelines().JobByID(r.Context(), jobID)
 			if readErr == nil && current.Status == status && current.RunnerID != nil && *current.RunnerID == integration.ID &&
-				current.StartedAt != nil && job.StartedAt != nil && current.StartedAt.Equal(*job.StartedAt) {
+				current.StartedAt != nil && attempt != nil && current.StartedAt.Equal(*attempt) {
 				s.writeJSON(w, r, http.StatusOK, map[string]any{"job_id": jobID, "status": status})
 				return
 			}
-			s.writeError(w, r, errBadRequest("job attempt is no longer active"))
+			s.writeJSON(w,r,http.StatusConflict,map[string]any{"error":map[string]any{"code":"attempt_lost","message":"job attempt is no longer active"}})
 			return
 		}
 		s.writeError(w, r, err)
@@ -2074,6 +2092,9 @@ func (s *Server) appendJobOutput(ctx context.Context, job *store.Job, stream, te
 }
 
 func (s *Server) jobLogKey(job *store.Job) string {
+	if job.AttemptNo > 1 {
+		return fmt.Sprintf("ci/%s/%d/job-%d-attempt-%d.log",job.ProjectPath,job.PipelineID,job.IID,job.AttemptNo)
+	}
 	return fmt.Sprintf("ci/%s/%d/job-%d.log", job.ProjectPath, job.PipelineID, job.IID)
 }
 
@@ -2226,6 +2247,7 @@ func (s *Server) runnerJobView(r *http.Request, job *store.Job) map[string]any {
 func jobView(r *http.Request, job *store.Job) map[string]any {
 	view := map[string]any{
 		"id":                job.ID,
+		"attempt_no": job.AttemptNo,
 		"pipeline_id":       job.PipelineID,
 		"iid":               job.IID,
 		"name":              job.Name,

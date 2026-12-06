@@ -24,6 +24,7 @@ import DeploySteps from './DeploySteps.vue'
 interface DeployOperation {
   /** The operation's identity. Everything hangs off it, including which card. */
   job_id: number
+  attempt_no?: number
   status: string
   name: string
   /** Whether the operation deploys a previously built artifact rather than building now. */
@@ -193,10 +194,17 @@ function reorder(answer: OperationsAnswer, revisionAtStart: Record<number, numbe
   // The core's queue state is authoritative. A progress snapshot may contain phases from before
   // the job started waiting; that is history, not evidence it is running now.
   const previous = new Map(operations.value.map((one) => [one.job_id, one]))
-  const next = [...(answer.active ?? []), ...(answer.finished ?? [])].map((operation) =>
-    mergeOperationState(operation, previous.get(operation.job_id),
-      (progressRevision[operation.job_id] ?? 0) > (revisionAtStart[operation.job_id] ?? 0)),
-  )
+  const next = [...(answer.active ?? []), ...(answer.finished ?? [])].map((operation) => {
+    const old = previous.get(operation.job_id)
+    if (old && operation.attempt_no != null && old.attempt_no != null && old.attempt_no !== operation.attempt_no) {
+      delete watching.value[operation.job_id]
+      delete logs.value[operation.job_id]
+      logRequest.value[operation.job_id] = (logRequest.value[operation.job_id] ?? 0) + 1
+      return operation
+    }
+    return mergeOperationState(operation, old,
+      (progressRevision[operation.job_id] ?? 0) > (revisionAtStart[operation.job_id] ?? 0))
+  })
   // Preserve a card created by the socket after this request began.
   const returned = new Set(next.map(one => one.job_id))
   for (const one of previous.values()) {

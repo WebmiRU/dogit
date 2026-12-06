@@ -348,7 +348,7 @@ func manifest() map[string]any {
 					"not end is holding a slot, and a queue stops draining while it does.",
 			},
 			{
-				"key": "keep_checkout", "label": "Keep working copies", "type": "bool", "default": true,
+				"key": "keep_checkout", "label": "Keep working copies", "type": "bool", "default": false,
 				"description": "Retain isolated job checkouts for debugging. Turn off to remove them after each job.",
 			},
 		},
@@ -485,6 +485,10 @@ func runJob(ctx context.Context, cfg *config, client *core.Client, answer core.C
 	}
 
 	result := executor.Run(workCtx, job)
+	if workCtx.Err() != nil {
+		finish(jobs.StatusFailed, "execution was stopped: "+workCtx.Err().Error())
+		return
+	}
 	scriptFailed := result.Status != jobs.StatusSuccess
 	buildAfterScriptFailure := scriptFailed && result.BuildAfterFailure &&
 		len(claimed.Build) > 0 && workCtx.Err() == nil

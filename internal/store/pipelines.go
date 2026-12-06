@@ -135,6 +135,7 @@ func (p *Pipeline) DurationMs() *int64 {
 
 // Job is one unit of work inside a pipeline.
 type Job struct {
+	AttemptNo int `json:"attempt_no"`
 	ID           int64      `json:"id"`
 	PipelineID   int64      `json:"pipeline_id"`
 	IID          int        `json:"iid"`
@@ -650,7 +651,7 @@ const jobColumns = `
 	SELECT j.id, j.pipeline_id, j.iid, j.name, j.stage, j.status, j.runner_id, j.image,
 	       j.script, j.allow_failure, j.needs, j.build, j.deploy, j.started_at, j.finished_at,
 	       j.duration_ms, j.created_at, j.error, p.project_id, pr.path, p.variables,
-	       j.stage_order, j.queue_priority, j.break_on_error, j.check_exit_status`
+	       j.stage_order, j.queue_priority, j.break_on_error, j.check_exit_status, j.attempt_no`
 
 // scanJob reads the row the cursor is standing on. It does not step the cursor: the
 // caller is walking a list, and a scan that advanced it would swallow every other row.
@@ -671,7 +672,7 @@ func scanJobRow(row interface{ Scan(...any) error }) (*Job, error) {
 		&job.RunnerID, &job.Image, &job.Script, &job.AllowFailure, &job.Needs, &build, &deploy,
 		&job.StartedAt, &job.FinishedAt, &job.DurationMS, &job.CreatedAt, &job.Error,
 		&job.ProjectID, &job.ProjectPath, &variables, &job.StageOrder, &job.QueuePriority,
-		&job.BreakOnError, &checkExitStatus); err != nil {
+		&job.BreakOnError, &checkExitStatus, &job.AttemptNo); err != nil {
 		return nil, fmt.Errorf("scan job: %w", err)
 	}
 
@@ -1087,25 +1088,55 @@ func (r *PipelineRepo) ReleaseJob(ctx context.Context, id int64) error {
 // The same row, not a copy: a job that is being run again is the same job, and a
 // copy would leave two rows with one name, of which the pipeline counts both. The
 // times and the runner are cleared because what they meant was the last attempt.
-func (r *PipelineRepo) RetryJob(ctx context.Context, id int64) error {
-	_, err := r.s.pool.Exec(ctx, `
-		UPDATE jobs
-		SET status = $2, runner_id = NULL, started_at = NULL, finished_at = NULL, duration_ms = 0,
-		    error = '', queue_priority_since = now()
-		WHERE id = $1`, id, JobPending)
-	if err != nil {
-		return fmt.Errorf("retry job: %w", err)
-	}
+// ErrUnsafeRetry requires a new run rather than rewriting the history of work
+// that has already consumed this attempt.
+var ErrUnsafeRetry = errors.New("job cannot be safely retried in this pipeline; start a new pipeline")
 
-	// The pipeline is unfinished again: it has work waiting, and until it does the
-	// status it showed was a conclusion about a run that is no longer the last one.
-	if _, err := r.s.pool.Exec(ctx, `
-		UPDATE pipelines
-		SET status = $2, started_at = coalesce(started_at, now()), finished_at = NULL
-		WHERE id = (SELECT pipeline_id FROM jobs WHERE id = $1)`, id, PipelineRunning); err != nil {
-		return fmt.Errorf("retry pipeline: %w", err)
+func (r *PipelineRepo) RetryJob(ctx context.Context, id int64) error {
+	tx, err := r.s.pool.Begin(ctx)
+	if err != nil { return err }
+	defer tx.Rollback(ctx)
+	var pipelineID int64
+	if err := tx.QueryRow(ctx, `SELECT pipeline_id FROM jobs WHERE id=$1`, id).Scan(&pipelineID); err != nil { return err }
+	// Lock every sibling in a stable order before checking downstream work.
+	// Claims and completions must not pass the check while the retry is committed.
+	if _, err := tx.Exec(ctx, `SELECT id FROM jobs WHERE pipeline_id=$1 ORDER BY id FOR UPDATE`, pipelineID); err != nil { return err }
+	if _, err := tx.Exec(ctx, `SELECT id FROM pipelines WHERE id=$1 FOR UPDATE`, pipelineID); err != nil { return err }
+	var status string
+	var stage int
+	var isDeploy bool
+	if err := tx.QueryRow(ctx, `SELECT status, stage_order, deploy IS NOT NULL FROM jobs WHERE id=$1`, id).Scan(&status,&stage,&isDeploy); err != nil { return err }
+	if status != JobFailed && status != JobInterrupted && status != JobCanceled && status != JobAbandoned {
+		return ErrUnsafeRetry
 	}
-	return nil
+	// An interrupted deployment may already have applied migrations. Never replay it
+	// in place on the assumption that it did nothing. Use a consciously new release.
+	if isDeploy && status == JobInterrupted { return ErrUnsafeRetry }
+	var downstream bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM jobs WHERE pipeline_id=$1 AND id<>$2
+		  AND (stage_order>$3 OR (stage_order=$3 AND deploy IS NOT NULL AND id>$2))
+		  AND started_at IS NOT NULL)`, pipelineID,id,stage).Scan(&downstream); err != nil { return err }
+	if downstream { return ErrUnsafeRetry }
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE jobs SET status='pending', runner_id=NULL, started_at=NULL, finished_at=NULL,
+		  duration_ms=0, error='', queue_priority_since=now(), lease_until=NULL,
+		  attempt_fenced=true, attempt_no=attempt_no+1, deploy_progress=NULL,
+		  build=CASE WHEN build IS NULL THEN NULL ELSE build - 'reference' - 'digest' - 'pushed_at' END
+		WHERE id=$1`, id); err != nil { return err }
+	// Restore only automatically skipped stages, not successful or superseded work.
+	if _, err := tx.Exec(ctx, `
+		UPDATE jobs SET status='pending', finished_at=NULL, error='', duration_ms=0,
+		  deploy_progress=NULL, attempt_no=attempt_no+1, queue_priority_since=now()
+		WHERE pipeline_id=$1 AND stage_order>$2 AND status='skipped' AND started_at IS NULL
+		  AND (error='' OR error='blocked by earlier stage')`,pipelineID,stage); err != nil { return err }
+	// A pending deploy must not retain old build ticks from a failed attempt.
+	if _, err := tx.Exec(ctx, `
+		UPDATE jobs SET deploy_progress=NULL, attempt_no=attempt_no+1
+		WHERE pipeline_id=$1 AND id<>$2 AND deploy IS NOT NULL AND status='pending' AND deploy_progress IS NOT NULL`,pipelineID,id); err != nil { return err }
+	if _, err := tx.Exec(ctx, `UPDATE pipelines SET status='running', finished_at=NULL WHERE id=$1`,pipelineID); err != nil { return err }
+	return tx.Commit(ctx)
 }
 
 // JobByIID returns one job of a pipeline by the number the interface shows.

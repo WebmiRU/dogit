@@ -18,6 +18,7 @@ type DeployOperation struct {
 	// JobID is the operation's identity, and the only thing that tells two deployments
 	// apart. Every event about a deploy carries it.
 	JobID int64
+	AttemptNo int
 
 	// Status is the job's own status, not a separate answer: a deployment is finished when
 	// its job is, and a second status would be a second thing to keep in step.
@@ -145,7 +146,7 @@ func (r *PipelineRepo) DeployOperations(ctx context.Context, projectID uuid.UUID
 
 	rows, err := r.s.pool.Query(ctx, `
 		SELECT j.id, j.status, j.name, j.started_at, j.finished_at, j.deploy, j.error,
-		       j.deploy_progress, p.ref, p.sha
+		       j.deploy_progress, p.ref, p.sha, j.attempt_no
 		FROM jobs j
 		JOIN pipelines p ON p.id = j.pipeline_id
 		WHERE p.project_id = $1 AND j.deploy IS NOT NULL
@@ -199,7 +200,7 @@ func (r *PipelineRepo) DeployOperations(ctx context.Context, projectID uuid.UUID
 			progress []byte
 		)
 		if err := rows.Scan(&op.JobID, &op.Status, &op.Name, &started, &ended, &deploy,
-			&op.Error, &progress, &op.Ref, &op.SHA); err != nil {
+			&op.Error, &progress, &op.Ref, &op.SHA, &op.AttemptNo); err != nil {
 			return nil, fmt.Errorf("scan a deploy operation: %w", err)
 		}
 		op.StartedAt, op.FinishedAt = started, ended

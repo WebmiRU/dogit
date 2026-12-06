@@ -484,3 +484,47 @@ func TestAutomaticPipelineCreationIsAtomicAcrossReplicas(t *testing.T) {
 	}
 	if ok != 1 || duplicate != 1 { t.Fatalf("created=%d duplicate=%d", ok, duplicate) }
 }
+
+
+func TestLeaseRenewalAndExpiredAttemptFencing(t *testing.T) {
+	st:=dbtest.Open(t)
+	ctx:=context.Background()
+	project:=dbtest.NewProject(t,st,"lease-test",nil)
+	run,err:=st.Pipelines().CreatePipeline(ctx,project.ID,"main","abc","manual",nil,nil,store.Commit{},[]store.Job{
+		{Name:"build",Stage:"build"}, {Name:"deploy",Stage:"deploy",StageOrder:1,Deploy:map[string]any{"Target":"prod"}},
+	})
+	if err!=nil{t.Fatal(err)}
+	owner:=uuid.New()
+	job,err:=st.Pipelines().ClaimLeasedJob(ctx,owner,nil)
+	if err!=nil{t.Fatal(err)}
+	ok,err:=st.Pipelines().AuthorizeRunnerAttempt(ctx,job.ID,owner,nil,false)
+	if err!=nil||ok{t.Fatalf("missing attempt accepted: %v %v",ok,err)}
+	ok,err=st.Pipelines().AuthorizeRunnerAttempt(ctx,job.ID,owner,job.StartedAt,false)
+	if err!=nil||!ok{t.Fatalf("renew: %v %v",ok,err)}
+	if _,err:=st.Pool().Exec(ctx,`UPDATE jobs SET lease_until=now()-interval '1 second' WHERE id=$1`,job.ID);err!=nil{t.Fatal(err)}
+	names,err:=st.Pipelines().ReapStaleJobs(ctx,time.Hour)
+	if err!=nil||len(names)!=1{t.Fatalf("reap: %v %v",names,err)}
+	if err:=st.Pipelines().FinishRunnerJob(ctx,job.ID,owner,job.StartedAt,store.JobSuccess,time.Second,"late");err!=store.ErrJobNotActive{t.Fatalf("late finish: %v",err)}
+	if err:=st.Pipelines().RetryJob(ctx,job.ID);err!=nil{t.Fatal(err)}
+	next,err:=st.Pipelines().ClaimLeasedJob(ctx,owner,nil)
+	if err!=nil{t.Fatal(err)}
+	if next.ID!=job.ID || next.AttemptNo!=2{t.Fatalf("not a new attempt: %+v",next)}
+	ok,err=st.Pipelines().AuthorizeRunnerAttempt(ctx,job.ID,owner,job.StartedAt,false)
+	if err!=nil||ok{t.Fatalf("old attempt accepted: %v %v",ok,err)}
+	if err:=st.Pipelines().FinishRunnerJob(ctx,next.ID,owner,next.StartedAt,store.JobSuccess,time.Second,"");err!=nil{t.Fatal(err)}
+	ready,err:=st.Pipelines().ReadyDeployPipelines(ctx,0,10)
+	if err!=nil||len(ready)!=1||ready[0]!=run.ID{t.Fatalf("ready queue not restored: %v %v",ready,err)}
+}
+
+func TestHealthyLeaseNotReapedByJobAge(t *testing.T) {
+	st:=dbtest.Open(t)
+	ctx:=context.Background()
+	project:=dbtest.NewProject(t,st,"long-build",nil)
+	_,err:=st.Pipelines().CreatePipeline(ctx,project.ID,"main","abc","manual",nil,nil,store.Commit{},[]store.Job{{Name:"build"}})
+	if err!=nil{t.Fatal(err)}
+	job,err:=st.Pipelines().ClaimLeasedJob(ctx,uuid.New(),nil)
+	if err!=nil{t.Fatal(err)}
+	if _,err:=st.Pool().Exec(ctx,`UPDATE jobs SET started_at=now()-interval '3 hours' WHERE id=$1`,job.ID);err!=nil{t.Fatal(err)}
+	names,err:=st.Pipelines().ReapStaleJobs(ctx,time.Minute)
+	if err!=nil||len(names)!=0{t.Fatalf("live long job reaped: %v %v",names,err)}
+}

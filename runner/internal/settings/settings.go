@@ -79,7 +79,7 @@ func (s *Settings) Read(ctx context.Context, client *core.Client) error {
 // report before the first read has happened.
 func (s *Settings) Seed(concurrency int, jobTimeout time.Duration) {
 	s.Concurrency.Store(int64(concurrency))
-	s.KeepCheckout.Store(true)
+	s.KeepCheckout.Store(false)
 	s.JobTimeout.Store(int64(jobTimeout))
 	s.Unknown.Store([]string(nil))
 }

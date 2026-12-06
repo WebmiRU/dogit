@@ -42,6 +42,7 @@ func Serve(ctx context.Context, args []string) error {
 	// A tag pushed with git starts a run the same way one typed into the interface
 	// does. Started after the tail so a push already sitting in the log is seen.
 	go apiSrv.WatchPushes(ctx)
+	go apiSrv.WatchDeployRecovery(ctx)
 	interruptOpenRemovals(ctx, a)
 	startJanitor(ctx, a)
 

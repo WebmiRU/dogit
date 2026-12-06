@@ -81,6 +81,7 @@ func (s *Server) handleProjectDeployOperations(w http.ResponseWriter, r *http.Re
 func (s *Server) deployOperationView(ctx context.Context, one store.DeployOperation) map[string]any {
 	return map[string]any{
 		"job_id": one.JobID,
+		"attempt_no": one.AttemptNo,
 		// The place by name, which is how a deploy step says it and how the page knows its
 		// rows. Cluster and Namespace come along for records written the older way, and are
 		// empty for the current ones — a page that drew "cluster/namespace" on every card
