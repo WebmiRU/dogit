@@ -1,0 +1,72 @@
+"""Offline checks for the live acceptance harness; no real cluster access."""
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import subprocess
+
+spec = importlib.util.spec_from_file_location("chaos", Path(__file__).with_name("test-ci-chaos.py"))
+chaos = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(chaos)
+
+
+class ChaosTests(unittest.TestCase):
+    def test_gate_config_preserves_demo(self):
+        demo = "stages:\n  build:\n    api: {}\n  deploy:\n    target: demo-multi\n"
+        config = chaos.gate_config(55, demo)
+        self.assertIn("sleep 55", config)
+        self.assertTrue(config.endswith(demo[len("stages:\n"):]))
+        self.assertEqual(config.count("stages:"), 1)
+
+    def test_terminal_requires_all_jobs_and_timestamp(self):
+        snap = {"pipeline": {"finished_at": "now"}, "jobs": [{"status": "running"}]}
+        self.assertFalse(chaos.terminal(snap))
+        snap["jobs"][0]["status"] = "interrupted"
+        self.assertTrue(chaos.terminal(snap))
+
+    def test_stopped_restores_after_error(self):
+        suite = object.__new__(chaos.Suite)
+        with patch.object(suite, "scale_down") as down, patch.object(suite, "restore") as restore:
+            with self.assertRaises(RuntimeError):
+                with suite.stopped("core"):
+                    raise RuntimeError("injected error")
+            down.assert_called_once_with("core")
+            restore.assert_called_once_with("core")
+
+    def test_publish_fixture_preserves_main_and_rejects_existing_branch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            remote = Path(temp) / "remote.git"
+            root.mkdir()
+            def git(*args, cwd=root):
+                return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
+            git("init", "-b", "main")
+            git("config", "user.name", "Test")
+            git("config", "user.email", "test@example.invalid")
+            git("init", "--bare", str(remote))
+            demo = root / chaos.DEMO
+            for path, value in {
+                "backend/main.go": 'const version = "dev"\n',
+                "nginx/index.html": '<span id="frontend-version">dev</span>',
+                "k8s/deployment.yaml": "initialDelaySeconds: 20\ninitialDelaySeconds: 20\n",
+            }.items():
+                file = demo / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(value)
+            git("add", ".")
+            git("commit", "-m", "initial")
+            before = git("rev-parse", "HEAD")
+            with patch.object(chaos, "ROOT", root):
+                release = chaos.publish_fixture(str(remote), "test-fixture", "stages: {}\n", True)
+                with self.assertRaises(RuntimeError):
+                    chaos.publish_fixture(str(remote), "test-fixture")
+            self.assertEqual(git("rev-parse", "HEAD"), before)
+            self.assertEqual(git("status", "--porcelain"), "")
+            self.assertEqual(git("rev-parse", "refs/heads/test-fixture", cwd=remote), release["sha"])
+            self.assertIn(release["version"], git("show", "test-fixture:backend/main.go", cwd=remote))
+            self.assertEqual(git("show", "test-fixture:k8s/deployment.yaml", cwd=remote).count("100"), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

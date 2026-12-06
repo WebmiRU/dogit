@@ -24,3 +24,6 @@
 /module-runner
 /module-registry
 /module-deploy-kubernetes
+
+# Local live CI acceptance reports
+/ci-test-reports/

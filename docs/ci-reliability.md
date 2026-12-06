@@ -32,3 +32,15 @@ The test sends three real versioned Git pushes, waits for the matching pipeline 
 5. Interrupt the deployment module during a rollout on the disposable environment. Inspect actual Kubernetes state and Job/migration effects before deliberately starting a new release. The system does not promise exactly-once execution of external side effects or automatic rollback.
 
 A successful unit/integration suite is not proof of these live failure scenarios. Record live results separately before treating the release as production-ready. Never test destructive restarts on a production cluster.
+
+## Automated fault acceptance
+
+On an exclusive disposable Dogit instance, after updating all modules:
+
+```powershell
+python scripts/test-ci-chaos.py --execute --faults --kubeconfig D:\projects\dogit-cluster.yaml --expect-host code47.ru
+```
+
+Without `--faults`, runs burst, retry/cancellation and a final release without stopping services. With faults, also checks an active rollout and supersession, core downtime while a runner finishes, lost runner assignment and retry, deploy module interruption and a fresh recovery release. The script does not use a network firewall: core unavailability is the controlled equivalent of a lost connection for completion delivery. It is not a test of every possible network partition or an exactly-once proof for external side effects. An unconfirmed deployment is never automatically retried in place.
+
+The full suite requires an admin PAT with api scope, kubectl, native curl, Git SSH, Python 3.9+, matching API-server and ingress host, one ready replica of each tested service, and an exclusive maintenance window. It refuses visible unrelated active pipelines; this is a check, not a global lock against concurrent pushes. Do not use on production. It uses unique sandbox branches, not the normal demo branch. Test branches and pipelines are retained for evidence. It does not update the Dogit installation, alter the database, or delete volumes. Replica changes are recorded before mutation and restored in finally blocks. If the process is forcibly killed, inspect the JSON journal's restoration_pending and restore only the identified original deployments after checking their UIDs and context. A failure stops further fault injection and remaining scenarios are marked SKIPPED. Reports are written to ci-test-reports/ (or --report). If interrupted module history prevents a new deploy, the recovery scenario fails rather than clearing history manually.

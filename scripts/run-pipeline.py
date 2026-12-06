@@ -77,7 +77,7 @@ def read_with_retry(operation, deadline=None, attempts=6):
         time.sleep(delay)
 
 
-def curl_request(executable, url, method, token, body=None):
+def curl_request(executable, url, method, token, body=None, raw=False):
     """Use the native HTTPS transport; pass secrets and JSON via stdin, not argv."""
     if not token or any(ord(char) < 33 or ord(char) > 126 for char in token):
         raise ValueError("Invalid token characters")
@@ -105,7 +105,7 @@ def curl_request(executable, url, method, token, body=None):
     status = int(code)
     if not 200 <= status < 300:
         raise HTTPError(url, status, "Dogit API response", {}, io.BytesIO(payload))
-    return json.loads(payload)
+    return payload.decode('utf-8', errors='replace') if raw else json.loads(payload)
 
 
 def main():

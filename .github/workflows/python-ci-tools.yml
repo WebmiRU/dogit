@@ -1,0 +1,25 @@
+name: Python CI tools
+on:
+  push:
+    paths:
+      - "scripts/**.py"
+      - "deploy.py"
+      - "test_deploy.py"
+      - ".github/workflows/python-ci-tools.yml"
+  pull_request:
+    paths:
+      - "scripts/**.py"
+      - "deploy.py"
+      - "test_deploy.py"
+      - ".github/workflows/python-ci-tools.yml"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m py_compile scripts/test-ci-chaos.py scripts/check-ci-reliability.py scripts/run-pipeline.py deploy.py
+      - run: python -m unittest test_deploy
+      - run: python -m unittest discover -s scripts -p test_ci_chaos.py
