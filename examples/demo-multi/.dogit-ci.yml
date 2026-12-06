@@ -1,0 +1,28 @@
+stages:
+  build:
+    nginx:
+      context: nginx
+      dockerfile: Dockerfile
+      no_cache: true
+      tag: "${CI_COMMIT_SHORT_SHA}"
+    api:
+      context: backend
+      dockerfile: Dockerfile
+      no_cache: true
+      tag: "${CI_COMMIT_SHORT_SHA}"
+  deploy:
+    module: kubernetes
+    target: demo-multi
+    manifests:
+      - k8s/config.yaml
+      - k8s/service.yaml
+      - k8s/deployment.yaml
+      - k8s/ingress.yaml
+    pre:
+      - image: busybox:1.36
+        command: ["sh", "-ec", "echo PRE; sleep 20"]
+    rollout: true
+    timeout: 10m
+    post:
+      - image: ${BUILD_NGINX_IMAGE_URL}
+        command: ["sh", "-ec", "echo POST; sleep 20; wget -qO- http://demo-multi/; wget -qO- http://demo-multi/api | grep -F 'Dogit multi-image demo'"]

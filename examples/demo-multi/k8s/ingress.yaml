@@ -1,0 +1,16 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-multi
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: demo-multi.code47.ru
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: demo-multi
+                port: {name: http}
