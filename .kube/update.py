@@ -90,8 +90,10 @@ def module_launch_patch(container, binary):
     def rewrite(value):
         # Dedicated images sometimes install the module binary at /module-registry.
         # Keep the wrapper and its arguments, only normalize the binary location.
-        return re.sub(r"(?<![\\w/.-])(?:/app/|/)?"
-                      + re.escape(binary) + r"(?![\\w/.-])", executable, value)
+        # Consume the complete path, including any repeated prefixes left by
+        # older updaters. Applying this patch twice must produce the same result.
+        return re.sub(r"(?<![\w/.-])(?:(?:/usr/local/bin)+/|/app/|/)?"
+                      + re.escape(binary) + r"(?![\w/.-])", executable, value)
 
     if command and command[0].rsplit("/", 1)[-1] in ("sh", "bash", "ash"):
         if command[0].rsplit("/", 1)[-1] == "bash":
@@ -107,14 +109,24 @@ def module_launch_patch(container, binary):
 
 
 def registry_launch_recovery(current, replicasets):
-    """Recover a shell wrapper lost by an earlier update, from owned revision history."""
+    """Repair a malformed wrapper or recover a lost one from owned revision history."""
     name = current["metadata"]["name"]
     pod = current["spec"]["template"]["spec"]
     container = next((c for c in pod.get("containers", []) if c["name"] == "module"), None)
     if not container:
         return None
     binary = module_alias(name, container)
-    if not binary or container.get("command") != ["/usr/local/bin/" + binary]:
+    if not binary:
+        return None
+    command = container.get("command") or []
+    # The current wrapper may still be intact but its executable path may have
+    # accumulated prefixes. Repair that directly without consulting old revisions.
+    if command and command[0].rsplit("/", 1)[-1] in ("sh", "ash"):
+        patch = module_launch_patch(container, binary)
+        if patch["command"] != command or patch["args"] != (container.get("args") or []):
+            return {"name": container["name"], **patch}
+        return None
+    if command != ["/usr/local/bin/" + binary]:
         return None
     uid = current["metadata"]["uid"]
     candidates = []
@@ -150,9 +162,9 @@ def repair_registry_launch(kube, deployments, targets, plan, timeout):
         patch = registry_launch_recovery(item, replicasets)
         if patch:
             repairs[name] = patch
-            print(f"{name}: restore previous registry module startup wrapper, keep current image", flush=True)
+            print(f"{name}: repair registry module startup wrapper, keep current image", flush=True)
     if not repairs:
-        raise ValueError("No matching historical registry startup wrapper found. Inspect container logs and launch configuration.")
+        raise ValueError("No repairable registry startup wrapper found. Inspect container logs and launch configuration.")
     if plan:
         return
     for name in repairs:
@@ -289,7 +301,7 @@ def main():
     parser.add_argument("--timeout", default="300s", help="Rollout timeout per deployment.")
     parser.add_argument("--plan", action="store_true", help="Read-only preview.")
     parser.add_argument("--repair-registry-launch", action="store_true",
-                        help="Restore matching historical registry startup wrappers without rebuilding images.")
+                        help="Normalize registry launch paths or restore matching historical wrappers without rebuilding images.")
     args = parser.parse_args()
     if not (args.kubeconfig or args.context or os.environ.get("KUBECONFIG")):
         parser.error("Specify --kubeconfig, --context or KUBECONFIG explicitly.")

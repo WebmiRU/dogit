@@ -71,6 +71,33 @@ class RegistryLaunchTests(unittest.TestCase):
                                                    "module-registry"),
                          {"command": ["/usr/local/bin/module-registry"], "args": ["--listen", ":8091"]})
 
+    def test_normalize_is_idempotent_for_both_registry_modules(self):
+        for binary in ("module-registry", "module-registry-composer"):
+            for prefix in ("", "/", "/app/", "/usr/local/bin/",
+                           "/usr/local/bin/usr/local/bin/usr/local/bin/"):
+                with self.subTest(binary=binary, prefix=prefix):
+                    script = ('export DOGIT_MODULE_TOKEN="$(cat /state/.registration-token)"\n'
+                              'exec ' + prefix + binary + ' --listen :8091')
+                    old = {"name": "module", "image": "dogit-local/app:new",
+                           "command": ["/bin/sh", "-ec"], "args": [script]}
+                    expected = script.replace("exec " + prefix + binary,
+                                              "exec /usr/local/bin/" + binary)
+                    patch = update.module_launch_patch(old, binary)
+                    self.assertEqual(patch["args"], [expected])
+                    for _ in range(5):
+                        self.assertEqual(update.module_launch_patch({**old, **patch}, binary), patch)
+                    current = deployment("dogit-" + binary, old)
+                    recovery = update.registry_launch_recovery(current, [])
+                    self.assertEqual(recovery, None if script == expected else {"name": "module", **patch})
+                    current = deployment("dogit-" + binary, {**old, **patch})
+                    self.assertIsNone(update.registry_launch_recovery(current, []))
+
+    def test_preserve_other_binary_and_paths(self):
+        script = 'exec /usr/local/bin/module-registry --config /data/module-registry --other module-registry-composer'
+        patch = update.module_launch_patch({"command": ["/bin/sh", "-ec"], "args": [script]},
+                                           "module-registry")
+        self.assertEqual(patch["args"], [script])
+
 
 if __name__ == "__main__":
     unittest.main()
