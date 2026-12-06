@@ -26,7 +26,7 @@ def git(*args, capture=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--remote", default=os.environ.get(
-        "DOGIT_DEMO_REMOTE", "git@code47.ru:sandbox.git"),
+        "DOGIT_DEMO_REMOTE", "ssh://git@code47.ru:2222/sandbox.git"),
         help="Existing sandbox SSH clone URL; use the URL shown in Dogit if the SSH port differs.")
     parser.add_argument("--no-wait", action="store_true", help="Do not wait for a manually triggered run.")
     args = parser.parse_args()
