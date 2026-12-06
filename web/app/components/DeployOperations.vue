@@ -251,7 +251,7 @@ function reorder(answer: OperationsAnswer, revisionAtStart: Record<number, numbe
       // snapshot. Otherwise the snapshot is authoritative: unioning the two sets could
       // resurrect an image-build phase that had already closed.
       progress: liveChangedDuringFetch ? mine.progress : snapshot.progress,
-      seen: liveChangedDuringFetch ? [...missing, ...mine.seen] : [...mine.seen, ...snapshot.seen],
+      seen: liveChangedDuringFetch ? [...missing, ...mine.seen] : [...mine.seen, ...updates],
       phases: isTerminal(operation) ? [] : liveChangedDuringFetch ? mine.phases : snapshot.phases,
     }
   }
@@ -704,6 +704,7 @@ function stateOf(operation: DeployOperation): string {
   if (operation.status === 'canceled') return 'Отменено'
   if (operation.status === 'interrupted') return 'Прервано'
   if (operation.status === 'success') return 'Успешно'
+  if (['failed', 'error', 'abandoned'].includes(operation.status)) return 'Не удалось'
   return operation.status || 'Не удалось'
 }
 

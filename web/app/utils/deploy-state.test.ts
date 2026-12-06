@@ -16,7 +16,7 @@ test('only actual completion is green, even when the operation succeeded', () =>
   assert.equal(phaseState({phase: 'build:nginx'}, true, true, false), 'now')
   assert.equal(phaseState(undefined, false, true, false), 'waiting')
 })
-const pending = {status: 'pending', running: false, queued: false, started_at: null, finished_at: null}
+const pending: {status: string; running: boolean; queued: boolean; started_at: number | null; finished_at: number | null} = {status: 'pending', running: false, queued: false, started_at: null, finished_at: null}
 test('closing one image phase before the next arrives does not return to preparation', () => {
   assert.equal(operationActivity(pending), 'preparing')
   assert.equal(operationActivity(pending, [], ['build:api']), 'working')
