@@ -13,6 +13,8 @@ RUN for step in 1 2 3 4 5 6; do echo "Go API build step $step/6"; sleep 5; done
 RUN CGO_ENABLED=0 go build -trimpath -o /api main.go
 FROM alpine:3.21
 COPY --from=build /api /api
+# Force a new digest on repeated no-cache builds, even at the same commit.
+RUN dd if=/dev/urandom of=/build-nonce bs=1048576 count=2
 EXPOSE 8080
 ENTRYPOINT ["/api"]
 """,
@@ -45,7 +47,7 @@ func main() {
 """,
     "nginx/Dockerfile": """FROM nginx:alpine
 COPY index.html /usr/share/nginx/html/index.html
-RUN for step in 1 2 3 4 5 6; do echo "Nginx build step $step/6"; sleep 5; done
+RUN for step in 1 2 3 4 5 6; do echo "Nginx build step $step/6"; sleep 5; done; dd if=/dev/urandom of=/build-nonce bs=1048576 count=2
 """,
     "nginx/index.html": """<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -205,7 +207,8 @@ The manifests use digest-pinned BUILD_NGINX_IMAGE_URL and BUILD_API_IMAGE_URL.
 
 Push the project once. Trigger subsequent runs using python deploy.py.
 Expect 30+ seconds per build, two images, pre/post jobs, two pods with two containers each,
-and an HTTP response from /api. DNS/TLS must be configured for the chosen hostname.
+and an HTTP response from /api. A fresh random layer guarantees new image digests on repeat runs.
+DNS/TLS must be configured for the chosen hostname.
 The pre-step uses a public image that the Kubernetes node must be able to pull.
 """
     for name, body in files.items():
@@ -215,6 +218,8 @@ The pre-step uses a public image that the Kubernetes node must be able to pull.
     cli = Path(__file__).with_name("run-pipeline.py")
     if cli.is_file():
         shutil.copyfile(cli, root / "deploy.py")
+    else:
+        print("Copy scripts/run-pipeline.py from Dogit main into the generated project as deploy.py.")
     print("Generated", root, "for place", args.target, "and host", args.host)
 
 
