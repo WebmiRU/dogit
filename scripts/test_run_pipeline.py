@@ -44,5 +44,36 @@ class RetryTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2, 4, 8, 15])
 
 
+class CurlTests(unittest.TestCase):
+    @patch.object(pipeline.subprocess, "run")
+    def test_post_stdin_only(self, run):
+        run.return_value = Mock(returncode=0, stdout=b'{"pipeline":{"iid":22}}\\n201')
+        result = pipeline.curl_request("curl", "https://example.invalid/api/v1/pipelines",
+                                       "POST", "fake-token", {"ref": "demo"})
+        self.assertEqual(result["pipeline"]["iid"], 22)
+        args, kwargs = run.call_args
+        self.assertNotIn("fake-token", " ".join(args[0]))
+        self.assertIn(b"fake-token", kwargs["input"])
+        self.assertIn(b"data-binary", kwargs["input"])
+        self.assertIn("--noproxy", args[0])
+        self.assertNotIn("--retry", args[0])
+        run.assert_called_once()
+
+    @patch.object(pipeline.subprocess, "run")
+    def test_redirect_is_not_followed(self, run):
+        run.return_value = Mock(returncode=0, stdout=b'{}\\n302')
+        with self.assertRaises(HTTPError) as error:
+            pipeline.curl_request("curl", "https://example.invalid", "GET", "fake-token")
+        self.assertEqual(error.exception.code, 302)
+        self.assertNotIn("--location", run.call_args.args[0])
+
+    @patch.object(pipeline.subprocess, "run")
+    def test_connection_reset(self, run):
+        run.return_value = Mock(returncode=56, stdout=b"\\n000")
+        with self.assertRaises(URLError):
+            pipeline.curl_request("curl", "https://example.invalid", "POST", "fake-token", {"ref": "demo"})
+        run.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

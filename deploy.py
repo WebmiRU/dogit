@@ -59,12 +59,15 @@ def main():
     parser.add_argument("--remote", default=os.environ.get(
         "DOGIT_DEMO_REMOTE", "ssh://git@code47.ru:2222/sandbox.git"),
         help="Existing sandbox SSH clone URL; use the URL shown in Dogit if the SSH port differs.")
-    parser.add_argument("--pipeline", type=int, help="Watch an existing sandbox pipeline without publishing or triggering.")
+    watch = parser.add_mutually_exclusive_group()
+    watch.add_argument("--pipeline", type=int, help="Watch an existing sandbox pipeline without publishing or triggering.")
+    watch.add_argument("--latest", action="store_true", help="Watch latest existing demo pipeline.")
+    parser.add_argument("--transport", choices=("auto", "curl", "python"), default="auto")
     parser.add_argument("--no-wait", action="store_true", help="Do not wait for a manually triggered run.")
     args = parser.parse_args()
-    if args.pipeline is not None:
-        if args.pipeline <= 0 or args.no_wait:
-            parser.error("--pipeline requires a positive IID and cannot be combined with --no-wait.")
+    if args.latest or args.pipeline is not None:
+        if (args.pipeline is not None and args.pipeline <= 0) or args.no_wait:
+            parser.error("Monitoring requires a positive IID (if specified) and cannot be combined with --no-wait.")
     else:
         if args.remote.startswith("-"):
             parser.error("Invalid Git remote.")
@@ -80,6 +83,9 @@ def main():
                "--url", "https://code47.ru", "--project", PROJECT, "--ref", BRANCH]
     if args.pipeline is not None:
         command.extend(["--pipeline", str(args.pipeline)])
+    if args.latest:
+        command.append("--latest")
+    command.extend(["--transport", args.transport])
     if args.no_wait:
         command.append("--no-wait")
     return subprocess.run(command, cwd=ROOT).returncode

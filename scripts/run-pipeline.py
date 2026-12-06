@@ -7,15 +7,17 @@ Set DOGIT_TOKEN to a personal access token or enter it at the hidden prompt.
 import argparse
 import getpass
 import http.client
+import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -75,19 +77,56 @@ def read_with_retry(operation, deadline=None, attempts=6):
         time.sleep(delay)
 
 
+def curl_request(executable, url, method, token, body=None):
+    """Use the native HTTPS transport; pass secrets and JSON via stdin, not argv."""
+    if not token or any(ord(char) < 33 or ord(char) > 126 for char in token):
+        raise ValueError("Invalid token characters")
+
+    def config_string(value):
+        return '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+    config = ["header = " + config_string("Authorization: Bearer " + token),
+              'header = "Accept: application/json"',
+              'header = "Content-Type: application/json"']
+    if body is not None:
+        config.append("data-binary = " + config_string(json.dumps(body, ensure_ascii=True)))
+    command = [executable, "-q", "--config", "-", "--silent", "--show-error",
+               "--http1.1", "--noproxy", "*", "--proto", "=https",
+               "--connect-timeout", "15", "--max-time", "30",
+               "--request", method, "--write-out", "\\n%{http_code}", "--url", url]
+    result = subprocess.run(command, input=("\n".join(config) + "\n").encode("utf-8"),
+                            capture_output=True)
+    if result.returncode:
+        # Never echo stderr or the config, which could contain credentials.
+        raise URLError(f"curl transport error {result.returncode} ({method})")
+    payload, separator, code = result.stdout.rpartition(b"\n")
+    if not separator or not code.isdigit():
+        raise URLError("curl did not return an HTTP status")
+    status = int(code)
+    if not 200 <= status < 300:
+        raise HTTPError(url, status, "Dogit API response", {}, io.BytesIO(payload))
+    return json.loads(payload)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default=os.environ.get("DOGIT_URL", "https://code47.ru"))
     parser.add_argument("--project", default=os.environ.get("DOGIT_PROJECT"),
                         help="Project path or UUID; defaults to the current Git origin.")
     parser.add_argument("--ref", help="Branch/tag to run; defaults to current local branch or server default.")
-    parser.add_argument("--pipeline", type=int, help="Watch an existing pipeline IID without creating a new one.")
+    watch = parser.add_mutually_exclusive_group()
+    watch.add_argument("--pipeline", type=int, help="Watch an existing pipeline IID without creating a new one.")
+    watch.add_argument("--latest", action="store_true", help="Watch the latest pipeline on the selected ref without creating one.")
+    parser.add_argument("--transport", choices=("auto", "curl", "python"), default="auto",
+                        help="Auto uses native curl on Windows if installed; Python otherwise.")
     parser.add_argument("--timeout", type=int, default=900, help="Seconds to wait for pipeline completion.")
     parser.add_argument("--no-wait", action="store_true", help="Start and print URL without waiting.")
     parser.add_argument("--allow-build-only", action="store_true", help="Allow success without a completed deploy job.")
     args = parser.parse_args()
     if args.pipeline is not None and (args.pipeline <= 0 or args.no_wait):
         parser.error("--pipeline requires a positive IID and cannot be combined with --no-wait.")
+    if args.latest and args.no_wait:
+        parser.error("--latest cannot be combined with --no-wait.")
     if args.timeout <= 0:
         parser.error("--timeout must be positive.")
     base = args.url.rstrip("/")
@@ -100,9 +139,16 @@ def main():
     token = os.environ.get("DOGIT_TOKEN") or getpass.getpass("Dogit personal access token: ")
     if not token.strip():
         parser.error("A personal access token is required.")
-    opener = build_opener(NoRedirect())
+    executable = shutil.which("curl.exe" if os.name == "nt" else "curl")
+    use_curl = args.transport == "curl" or (args.transport == "auto" and os.name == "nt" and executable)
+    if use_curl and not executable:
+        parser.error("curl is not installed; use --transport python.")
+    opener = build_opener(ProxyHandler({}), NoRedirect())
+    print("API transport:", "curl (direct HTTPS)" if use_curl else "Python (direct HTTPS)", flush=True)
 
     def request(method, path, body=None):
+        if use_curl:
+            return curl_request(executable, base + "/api/v1" + path, method, token.strip(), body)
         data = json.dumps(body).encode("utf-8") if body is not None else None
         req = Request(base + "/api/v1" + path, data=data, method=method,
                       headers={"Authorization": "Bearer " + token.strip(),
@@ -119,6 +165,12 @@ def main():
     route = "/projects/" + project_id + "/pipelines"
     if args.pipeline is not None:
         iid = args.pipeline
+    elif args.latest:
+        recent = read_with_retry(lambda: request("GET", route + "?ref=" + quote(ref, safe="") + "&per_page=20"))["pipelines"]
+        if not recent:
+            raise ValueError("No pipeline found on " + ref)
+        iid = max(int(item["iid"]) for item in recent)
+        print("Monitoring latest existing pipeline on", ref, flush=True)
     else:
         print("Triggering", project_path, "ref", ref, "(server commit, not local changes)", flush=True)
         try:
