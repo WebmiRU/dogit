@@ -16,7 +16,9 @@ public hostname https://demo.code47.ru. Setup copies the current TLS secret into
 demo namespace and removes the previous demo Ingress for that hostname, so Traefik
 has exactly one route. No new DNS record or second demo hostname is needed. The old
 demo workload is not used by the new route. The setup script refuses to proceed if
-it cannot find a valid TLS certificate for demo.code47.ru.
+it cannot find a valid TLS certificate for demo.code47.ru. It copies the current
+certificate secret; if that certificate is renewed in the source namespace later,
+rerun setup-demo.py to refresh the isolated copy.
 The pre-job requires busybox:1.36 to be pullable by the node.
 
 The two build contexts are independent, with no-cache and 30-second delays;

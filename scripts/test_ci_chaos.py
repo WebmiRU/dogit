@@ -36,6 +36,18 @@ class ChaosTests(unittest.TestCase):
         self.assertEqual(found, ingress)
         self.assertEqual(secret, "demo-tls")
 
+    def test_demo_ingress_accepts_wildcard_tls_host(self):
+        ingress = {
+            "metadata": {"namespace": "dogit", "name": "wildcard-demo"},
+            "spec": {
+                "rules": [{"host": "demo.code47.ru"}],
+                "tls": [{"hosts": ["*.code47.ru"], "secretName": "wildcard-tls"}],
+            },
+        }
+        found, secret = setup_demo.find_demo_ingress([ingress])
+        self.assertEqual(found, ingress)
+        self.assertEqual(secret, "wildcard-tls")
+
     def test_demo_ingress_refuses_to_remove_other_hosts(self):
         ingress = {
             "metadata": {"namespace": "dogit", "name": "shared"},

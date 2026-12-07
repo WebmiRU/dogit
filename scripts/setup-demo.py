@@ -65,6 +65,13 @@ def prepare_rows(answer):
     return rows, result
 
 
+def host_pattern_matches(pattern, host):
+    if pattern == host:
+        return True
+    return (pattern.startswith("*.") and host.endswith(pattern[1:]) and
+            host.count(".") == pattern.count("."))
+
+
 def find_demo_ingress(items):
     matches = []
     for item in items:
@@ -84,7 +91,8 @@ def find_demo_ingress(items):
         return None, None
     ingress = matches[0]
     tls_rows = [entry for entry in ingress.get("spec", {}).get("tls", [])
-                if DEMO_HOST in entry.get("hosts", [])]
+                if not entry.get("hosts") or any(
+                    host_pattern_matches(pattern, DEMO_HOST) for pattern in entry.get("hosts", []))]
     if len(tls_rows) > 1:
         raise ValueError("Ingress has ambiguous TLS entries for " + DEMO_HOST)
     return ingress, (tls_rows[0].get("secretName") if tls_rows else None)
