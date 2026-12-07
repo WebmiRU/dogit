@@ -165,7 +165,7 @@ def main():
     exists = bool(ns.stdout.strip())
     if exists and json.loads(ns.stdout)["metadata"].get("deletionTimestamp"):
         raise ValueError("Demo namespace is terminating.")
-    all_ingress = get("--all-namespaces", "get", "ingress")
+    all_ingress = get("get", "ingress", "--all-namespaces")
     demo_ingress, source_tls_name = find_demo_ingress(all_ingress["items"])
     source_secret = None
     if source_tls_name:
