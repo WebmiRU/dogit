@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Configure the acceptance demo on the existing code47.ru K3s stand.
+"""Configure the single public acceptance demo on the existing code47.ru K3s stand.
 
-No image builds, no new repository, no new cluster. Uses DOGIT_TOKEN (admin)
-and the explicitly selected kubeconfig. Run before deploy.py.
+Reuses demo.code47.ru, migrates its Ingress/TLS secret into the isolated demo
+namespace, and removes only the old Ingress. Run before deploy.py.
 """
 import argparse
 import getpass
@@ -70,6 +70,11 @@ def find_demo_ingress(items):
     for item in items:
         hosts = {rule.get("host") for rule in item.get("spec", {}).get("rules", [])}
         if DEMO_HOST in hosts:
+            if hosts != {DEMO_HOST}:
+                raise ValueError(
+                    "Ingress " + item["metadata"].get("namespace", "?") + "/" +
+                    item["metadata"]["name"] + " also serves other hostnames; refusing to remove it."
+                )
             matches.append(item)
     if len(matches) > 1:
         names = [item["metadata"].get("namespace", "?") + "/" + item["metadata"]["name"]

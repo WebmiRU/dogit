@@ -10,6 +10,11 @@ spec = importlib.util.spec_from_file_location("chaos", Path(__file__).with_name(
 chaos = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(chaos)
 
+setup_spec = importlib.util.spec_from_file_location(
+    "setup_demo", Path(__file__).with_name("setup-demo.py"))
+setup_demo = importlib.util.module_from_spec(setup_spec)
+setup_spec.loader.exec_module(setup_demo)
+
 
 class ChaosTests(unittest.TestCase):
     def test_gate_config_preserves_demo(self):
@@ -18,6 +23,26 @@ class ChaosTests(unittest.TestCase):
         self.assertIn("sleep 55", config)
         self.assertTrue(config.endswith(demo[len("stages:\n"):]))
         self.assertEqual(config.count("stages:"), 1)
+
+    def test_demo_ingress_finds_existing_host_and_tls_secret(self):
+        ingress = {
+            "metadata": {"namespace": "dogit", "name": "demo"},
+            "spec": {
+                "rules": [{"host": "demo.code47.ru"}],
+                "tls": [{"hosts": ["demo.code47.ru"], "secretName": "demo-tls"}],
+            },
+        }
+        found, secret = setup_demo.find_demo_ingress([ingress])
+        self.assertEqual(found, ingress)
+        self.assertEqual(secret, "demo-tls")
+
+    def test_demo_ingress_refuses_to_remove_other_hosts(self):
+        ingress = {
+            "metadata": {"namespace": "dogit", "name": "shared"},
+            "spec": {"rules": [{"host": "demo.code47.ru"}, {"host": "code47.ru"}]},
+        }
+        with self.assertRaises(ValueError):
+            setup_demo.find_demo_ingress([ingress])
 
     def test_terminal_requires_all_jobs_and_timestamp(self):
         snap = {"pipeline": {"finished_at": "now"}, "jobs": [{"status": "running"}]}

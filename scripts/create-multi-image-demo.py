@@ -133,7 +133,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--target", default="demo-multi")
-    parser.add_argument("--host", default="demo-multi.code47.ru")
+    parser.add_argument("--host", default="demo.code47.ru")
     parser.add_argument("--ingress-class", default="traefik")
     parser.add_argument("--cluster-issuer", help="Existing cert-manager ClusterIssuer for TLS")
     parser.add_argument("--pre-image", default="busybox:1.36",
