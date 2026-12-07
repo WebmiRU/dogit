@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 import json
 
@@ -74,7 +74,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--execute", action="store_true", help="explicitly authorize three demo pushes")
     parser.add_argument("--url", default="https://code47.ru")
-    parser.add_argument("--demo-url", default="https://demo-multi.code47.ru")
+    parser.add_argument("--demo-url", default="http://demo-multi.code47.ru")
     parser.add_argument("--remote", default="ssh://git@code47.ru:2222/sandbox.git")
     parser.add_argument("--timeout", type=int, default=1200)
     args = parser.parse_args()
@@ -137,11 +137,25 @@ def main():
         raise RuntimeError("pipelines did not settle before timeout; inspect the sandbox")
 
     expected = releases[-1][1]
+    # The isolated demo Ingress has a distinct Host rule but may not have a DNS
+    # record yet. Connect to the known Dogit host and route via the Host header.
+    requested = urlsplit(args.demo_url.rstrip("/"))
+    require(requested.scheme in ("http", "https") and requested.hostname and
+            not any((requested.username, requested.password, requested.path,
+                     requested.query, requested.fragment)), "invalid demo URL")
+    port = requested.port
+    target_netloc = origin.hostname + (":" + str(port) if port else "")
+    use_host_override = requested.hostname != origin.hostname
     # No Dogit token is sent to the application. Check the actual served images,
     # including both components and several successive requests after rollout.
     for _ in range(5):
         for path in ("/build-info.json", "/api"):
-            request = Request(args.demo_url.rstrip("/") + path, headers={"Cache-Control": "no-cache"})
+            url = (urlunsplit((requested.scheme, target_netloc, path, "", ""))
+                   if use_host_override else args.demo_url.rstrip("/") + path)
+            headers = {"Cache-Control": "no-cache"}
+            if use_host_override:
+                headers["Host"] = requested.hostname
+            request = Request(url, headers=headers)
             with urlopen(request, timeout=15) as response:
                 info = json.load(response)
             require(info.get("version") == expected and info.get("built_at") not in (None, "", "dev"),

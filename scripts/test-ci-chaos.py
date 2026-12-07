@@ -595,7 +595,7 @@ def main():
     parser.add_argument("--namespace", default="dogit")
     parser.add_argument("--demo-namespace", default="dogit-demo-multi")
     parser.add_argument("--url", default="https://code47.ru")
-    parser.add_argument("--demo-url", default="https://demo-multi.code47.ru")
+    parser.add_argument("--demo-url", default="http://demo-multi.code47.ru")
     parser.add_argument("--remote", default="ssh://git@code47.ru:2222/sandbox.git")
     parser.add_argument("--timeout", type=int, default=1200)
     parser.add_argument("--report", type=Path)
