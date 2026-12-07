@@ -20,7 +20,7 @@ import sys
 import tempfile
 import time
 import uuid
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = "examples/demo-multi"
