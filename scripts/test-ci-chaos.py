@@ -585,7 +585,23 @@ def main():
     parser.add_argument("--remote", default="ssh://git@code47.ru:2222/sandbox.git")
     parser.add_argument("--timeout", type=int, default=1200)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--verify-report", type=Path,
+                        help="run only the final frontend/API smoke check from an existing JSON report; creates no pushes")
     args = parser.parse_args()
+    if args.verify_report:
+        require(args.verify_report.is_file(), "report file does not exist: " + str(args.verify_report))
+        previous = json.loads(args.verify_report.read_text(encoding="utf-8"))
+        releases = previous.get("releases", [])
+        require(bool(releases) and bool(releases[-1].get("version")),
+                "report has no last release version to verify")
+        curl = shutil.which("curl.exe" if os.name == "nt" else "curl")
+        require(curl, "native curl is required")
+        suite = object.__new__(Suite)
+        suite.curl = curl
+        suite.args = args
+        suite.live(releases[-1])
+        print("SMOKE TEST PASSED:", releases[-1]["version"], flush=True)
+        return 0
     require(args.execute, "use --execute to authorize test pushes")
     origin, remote, demo = map(urlsplit, (args.url.rstrip("/"), args.remote, args.demo_url.rstrip("/")))
     require(origin.scheme == "https" and origin.hostname and not any(
