@@ -20,7 +20,7 @@ import sys
 import tempfile
 import time
 import uuid
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = "examples/demo-multi"
@@ -348,33 +348,22 @@ class Suite:
         self.api(self.route + f"/{snap['pipeline']['iid']}/jobs/{job['iid']}/retry", "POST", {})
 
     def live(self, release):
-        # No PAT or Kubernetes credentials sent to the demo application.
-        # The isolated demo Ingress has its own Host rule but no DNS record yet.
-        # Connect to the known Dogit host and route through Ingress using Host.
+        # Exercise the actual public hostname and TLS path used by a browser.
+        # No PAT or Kubernetes credentials are sent to the demo application.
         observations = []
         requested = urlsplit(self.args.demo_url.rstrip("/"))
-        origin = urlsplit(self.args.url.rstrip("/"))
         require(requested.scheme in ("http", "https") and requested.hostname and
                 not any((requested.username, requested.password, requested.path,
                          requested.query, requested.fragment)), "invalid demo URL")
-        require(origin.hostname, "Dogit origin has no hostname")
-        port = requested.port
-        target_netloc = origin.hostname + (":" + str(port) if port else "")
-        use_host_override = requested.hostname != origin.hostname
 
         def sample():
             for path in ("/build-info.json", "/api"):
-                url = (urlunsplit((requested.scheme, target_netloc, path, "", ""))
-                       if use_host_override else self.args.demo_url.rstrip("/") + path)
+                url = self.args.demo_url.rstrip("/") + path
                 try:
-                    argv = [self.curl, "-q", "--location", "--max-redirs", "5",
-                            "--proto-redir", "=http,https", "--fail", "--silent",
-                            "--show-error", "--max-time", "12",
-                            "--header", "Cache-Control: no-cache"]
-                    if use_host_override:
-                        argv.extend(["--header", "Host: " + requested.hostname])
-                    argv.append(url)
-                    raw = command(argv, timeout=15)
+                    raw = command([self.curl, "-q", "--location", "--max-redirs", "5",
+                                   "--proto-redir", "=http,https", "--fail", "--silent",
+                                   "--show-error", "--max-time", "12",
+                                   "--header", "Cache-Control: no-cache", url], timeout=15)
                     data = json.loads(raw)
                 except (RuntimeError, ValueError) as error:
                     observations.append(f"{path}: {str(error)[:240]}")
@@ -595,7 +584,7 @@ def main():
     parser.add_argument("--namespace", default="dogit")
     parser.add_argument("--demo-namespace", default="dogit-demo-multi")
     parser.add_argument("--url", default="https://code47.ru")
-    parser.add_argument("--demo-url", default="http://demo-multi.code47.ru")
+    parser.add_argument("--demo-url", default="https://demo.code47.ru")
     parser.add_argument("--remote", default="ssh://git@code47.ru:2222/sandbox.git")
     parser.add_argument("--timeout", type=int, default=1200)
     parser.add_argument("--report", type=Path)

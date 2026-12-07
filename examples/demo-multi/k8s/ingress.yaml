@@ -4,8 +4,12 @@ metadata:
   name: demo-multi
 spec:
   ingressClassName: traefik
+  tls:
+    - hosts:
+        - demo.code47.ru
+      secretName: demo-code47-ru-tls
   rules:
-    - host: demo-multi.code47.ru
+    - host: demo.code47.ru
       http:
         paths:
           - path: /

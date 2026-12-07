@@ -25,11 +25,11 @@ class ChaosTests(unittest.TestCase):
         snap["jobs"][0]["status"] = "interrupted"
         self.assertTrue(chaos.terminal(snap))
 
-    def test_live_follows_http_redirects_and_checks_both_endpoints(self):
+    def test_live_checks_real_public_demo_host_and_both_endpoints(self):
         from types import SimpleNamespace
         suite = object.__new__(chaos.Suite)
         suite.curl = "curl.exe"
-        suite.args = SimpleNamespace(demo_url="http://demo-multi.code47.ru", url="https://code47.ru")
+        suite.args = SimpleNamespace(demo_url="https://demo.code47.ru")
         payload = '{"version":"release-123","built_at":"2026-12-07T12:00:00Z"}'
         with patch.object(chaos, "command", return_value=payload) as curl, \
              patch.object(chaos.time, "sleep"):
@@ -40,8 +40,8 @@ class ChaosTests(unittest.TestCase):
             self.assertIn("--location", argv)
             self.assertIn("--proto-redir", argv)
             self.assertNotIn("--noproxy", argv)
-            self.assertIn("Host: demo-multi.code47.ru", argv)
-            self.assertTrue(argv[-1].startswith("http://code47.ru/"))
+            self.assertFalse(any(arg.startswith("Host:") for arg in argv))
+            self.assertTrue(argv[-1].startswith("https://demo.code47.ru/"))
 
     def test_stopped_restores_after_error(self):
         suite = object.__new__(chaos.Suite)

@@ -22,6 +22,8 @@ PLACE = "demo-multi"
 NAMESPACE = "dogit-demo-multi"
 DOGIT_NAMESPACE = "dogit"
 ROLE = "dogit-demo-multi-jobs"
+DEMO_HOST = "demo.code47.ru"
+TLS_SECRET = "demo-code47-ru-tls"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -61,6 +63,33 @@ def prepare_rows(answer):
         result = rows + [{"name": PLACE, "default_namespace": NAMESPACE,
                           "in_cluster": True, "enabled": True, "auto_deploy": True}]
     return rows, result
+
+
+def find_demo_ingress(items):
+    matches = []
+    for item in items:
+        hosts = {rule.get("host") for rule in item.get("spec", {}).get("rules", [])}
+        if DEMO_HOST in hosts:
+            matches.append(item)
+    if len(matches) > 1:
+        names = [item["metadata"].get("namespace", "?") + "/" + item["metadata"]["name"]
+                 for item in matches]
+        raise ValueError("Multiple Ingress resources claim " + DEMO_HOST + ": " + ", ".join(names))
+    if not matches:
+        return None, None
+    ingress = matches[0]
+    tls_rows = [entry for entry in ingress.get("spec", {}).get("tls", [])
+                if DEMO_HOST in entry.get("hosts", [])]
+    if len(tls_rows) > 1:
+        raise ValueError("Ingress has ambiguous TLS entries for " + DEMO_HOST)
+    return ingress, (tls_rows[0].get("secretName") if tls_rows else None)
+
+
+def validate_tls_secret(secret):
+    if secret.get("type") != "kubernetes.io/tls" or not all(
+            secret.get("data", {}).get(key) for key in ("tls.crt", "tls.key")):
+        raise ValueError("The existing demo TLS secret is not a valid kubernetes.io/tls secret.")
+    return secret
 
 
 def main():
@@ -125,17 +154,39 @@ def main():
     if address != "docker." + HOST:
         raise ValueError("Sandbox registry differs from docker.code47.ru; refusing to change it.")
 
-    # The demo's manifests and pre/post Jobs must stay inside its own namespace.
+    # Keep the application isolated, but reuse the one public demo hostname.
+    # Move only its Ingress and copy its TLS keypair into the isolated namespace.
     ns = kubectl("get", "namespace", NAMESPACE, "--ignore-not-found", "-o", "json")
     exists = bool(ns.stdout.strip())
     if exists and json.loads(ns.stdout)["metadata"].get("deletionTimestamp"):
         raise ValueError("Demo namespace is terminating.")
+    all_ingress = get("--all-namespaces", "get", "ingress")
+    demo_ingress, source_tls_name = find_demo_ingress(all_ingress["items"])
+    source_secret = None
+    if source_tls_name:
+        source_namespace = demo_ingress["metadata"]["namespace"]
+        source_secret = validate_tls_secret(get("-n", source_namespace, "get", "secret", source_tls_name))
+    elif exists:
+        target_secret_result = kubectl("-n", NAMESPACE, "get", "secret", TLS_SECRET,
+                                       "--ignore-not-found", "-o", "json", check=False)
+        if target_secret_result.returncode == 0 and target_secret_result.stdout.strip():
+            source_secret = validate_tls_secret(json.loads(target_secret_result.stdout))
+    if not source_secret:
+        raise ValueError("No TLS certificate for " + DEMO_HOST +
+                         " was found. Refusing to publish an HTTPS demo with a missing certificate.")
+    obsolete_ingress = (demo_ingress if demo_ingress and
+                        demo_ingress["metadata"]["namespace"] != NAMESPACE else None)
     print(f"Project: {PROJECT}; module: kubernetes; place: {PLACE}; namespace: {NAMESPACE}")
+    print("Public demo:", DEMO_HOST, "(existing DNS; no new record)")
     print("Registry: docker.code47.ru (existing configuration; not modified)")
     print("Namespace:", "already exists" if exists else "will create")
     print("Project place:", "already configured" if old == desired else "will save")
+    print("TLS: will copy existing certificate to " + NAMESPACE + "/" + TLS_SECRET)
+    print("Old demo Ingress:",
+          (obsolete_ingress["metadata"]["namespace"] + "/" + obsolete_ingress["metadata"]["name"]
+           + " will be replaced") if obsolete_ingress else "no separate old Ingress to remove")
     if args.plan:
-        print("Read-only plan; no settings or resources changed.")
+        print("Read-only plan; no settings, secrets, or resources changed.")
         return
 
     if not exists:
@@ -186,6 +237,20 @@ def main():
     actual, expected = prepare_rows(final)
     if actual != expected or final.get("deploy_registries", {}).get(PLACE) != "docker." + HOST:
         raise ValueError("Saved place or effective registry verification failed. Inspect sandbox deployment settings.")
+
+    # Copy only the TLS material needed by this hostname; never print its data.
+    copied_secret = {
+        "apiVersion": "v1", "kind": "Secret",
+        "metadata": {"name": TLS_SECRET, "namespace": NAMESPACE},
+        "type": "kubernetes.io/tls", "data": source_secret["data"],
+    }
+    kubectl("apply", "-f", "-", data=json.dumps(copied_secret))
+    if obsolete_ingress:
+        old_ns = obsolete_ingress["metadata"]["namespace"]
+        old_name = obsolete_ingress["metadata"]["name"]
+        kubectl("-n", old_ns, "delete", "ingress", old_name)
+        print(f"Replaced old demo route: {old_ns}/{old_name} -> {NAMESPACE}/demo-multi")
+    print("TLS certificate copied. Demo will be served at https://" + DEMO_HOST)
     print("Demo place configured. Run python deploy.py to start the pipeline.")
 
 
