@@ -349,23 +349,41 @@ class Suite:
 
     def live(self, release):
         # No PAT or Kubernetes credentials sent to the demo application.
+        # Follow the HTTP -> HTTPS redirect when the operator supplies an HTTP URL.
+        # Keep the last observations so a smoke-test failure is actionable.
+        observations = []
+
         def sample():
             for path in ("/build-info.json", "/api"):
+                url = self.args.demo_url.rstrip("/") + path
                 try:
-                    raw = command([self.curl, "-q", "--fail", "--silent", "--show-error",
-                                   "--noproxy", "*", "--max-time", "12",
-                                   "--header", "Cache-Control: no-cache",
-                                   self.args.demo_url.rstrip("/") + path], timeout=15)
+                    raw = command([self.curl, "-q", "--location", "--max-redirs", "5",
+                                   "--proto-redir", "=http,https", "--fail", "--silent",
+                                   "--show-error", "--max-time", "12",
+                                   "--header", "Cache-Control: no-cache", url], timeout=15)
                     data = json.loads(raw)
-                except (RuntimeError, ValueError):
+                except (RuntimeError, ValueError) as error:
+                    observations.append(f"{path}: {str(error)[:240]}")
                     return False
-                if data.get("version") != release["version"] or data.get("built_at") in (None, "", "dev"):
+                version = data.get("version")
+                built_at = data.get("built_at")
+                if version != release["version"] or built_at in (None, "", "dev"):
+                    observations.append(
+                        f"{path}: expected version {release['version']}, got {version!r}; built_at={built_at!r}"
+                    )
                     return False
+            observations.append("both endpoints returned the expected version")
             return True
-        wait_for("actual demo frontend and API on expected version", sample, 90)
+
+        try:
+            wait_for("actual demo frontend and API on expected version", sample, 90)
+        except RuntimeError as error:
+            detail = "; last observation: " + " | ".join(observations[-2:]) if observations else ""
+            raise RuntimeError(str(error) + detail) from error
         for _ in range(4):
             time.sleep(2)
-            require(sample(), "demo version changed after convergence")
+            require(sample(), "demo version changed after convergence; last observation: " +
+                    " | ".join(observations[-2:]))
 
     def burst(self):
         releases = [self.publish("burst-" + str(i)) for i in range(3)]
