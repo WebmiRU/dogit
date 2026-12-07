@@ -76,6 +76,30 @@ def select_job(snapshot, name):
     return jobs[0]
 
 
+def attempt_number(job):
+    value = job.get("attempt_no")
+    require(type(value) is int and value >= 0,
+            "API does not expose a valid attempt_no; update Dogit server")
+    return value
+
+
+def new_retry_attempt(previous, current, allow_legacy=False):
+    """Prove the same job has a fresh execution, not just an old terminal state."""
+    require(previous["id"] == current["id"], "retry changed job identity")
+    if previous.get("attempt_no") is None and current.get("attempt_no") is None:
+        require(allow_legacy, "API does not expose attempt_no; update Dogit server")
+        # A legacy API can prove execution via timestamps, but not attempt fencing.
+        started = current.get("started_at")
+        finished = current.get("finished_at")
+        old_finished = previous.get("finished_at")
+        if not (started and finished and old_finished):
+            return False
+        def timestamp(value):
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return timestamp(started) > timestamp(old_finished) and timestamp(finished) >= timestamp(started)
+    return attempt_number(current) > attempt_number(previous)
+
+
 def gate_config(seconds, demo=None, fail=False):
     # Separate first command is flushed to the real job log before the sleep.
     prefix = ("stages:\n  probe:\n    commands:\n"
@@ -431,9 +455,17 @@ class Suite:
         probe = select_job(before, "probe")
         require(probe["status"] == "failed" and select_job(before, "after")["status"] == "skipped",
                 "failed command did not block later stage")
+        legacy = probe.get("attempt_no") is None and self.args.allow_legacy_retry_evidence
+        if legacy:
+            warning = "API does not expose attempt_no; verifying retry by new execution timestamps only; attempt fencing unverified"
+            self.report["scenarios"]["retry-and-cancel"]["warning"] = warning
+            self.save()
+            print("WARNING:", warning, flush=True)
+        else:
+            attempt_number(probe)
         self.retry(before, probe)
         after = self.await_run(failing, lambda s: terminal(s) and
-                               select_job(s, "probe").get("attempt_no", 0) > probe.get("attempt_no", 1),
+                               new_retry_attempt(probe, select_job(s, "probe"), legacy),
                                "new failed attempt settled")
         require(select_job(after, "probe")["status"] == "failed", "retry changed deterministic failure")
         require(select_job(after, "after")["status"] == "skipped", "retry ran blocked stage")
@@ -451,6 +483,7 @@ class Suite:
         release = self.publish("core-outage", gate_config(55, self.demo_config))
         snap = self.probe_ready(release)
         job = select_job(snap, "probe")
+        attempt_number(job)
         self.idle(allow_owned=True)
         pattern = re.compile(r"\bjob " + str(job["id"]) + r" script finished\b")
         def finished_in_runner():
@@ -466,7 +499,7 @@ class Suite:
             self.save()
         after = self.settled(release)
         self.acceptance.verify_runs([after])
-        require(select_job(after, "probe").get("attempt_no") == job.get("attempt_no"),
+        require(attempt_number(select_job(after, "probe")) == attempt_number(job),
                 "probe was reexecuted instead of recovering its completion")
         self.live(release)
 
@@ -474,6 +507,7 @@ class Suite:
         release = self.publish("runner-loss", gate_config(100, self.demo_config))
         snap = self.probe_ready(release)
         job = select_job(snap, "probe")
+        attempt_number(job)
         self.idle(allow_owned=True)
         # Stop core first so even a graceful Runner termination cannot report an
         # invented result. Restore core while Runner remains stopped, then let
@@ -488,14 +522,15 @@ class Suite:
                         if j["id"] != job["id"]), "work ran despite lost prerequisite")
         finally:
             self.restore("runner")
+        attempt_number(lost)
         self.retry(interrupted, lost)
         final = self.await_run(release, lambda s: terminal(s) and
-                               select_job(s, "probe").get("attempt_no", 0) > lost.get("attempt_no", 1),
+                               new_retry_attempt(lost, select_job(s, "probe")),
                                "retried interrupted pipeline")
         self.acceptance.verify_runs([final])
         self.live(release)
 
-    def module_loss(self):
+    def deploy_module_loss(self):
         release = self.publish("module-loss", slow=True)
         def applying(snap):
             deploy = select_job(snap, "deploy")
@@ -533,7 +568,7 @@ class Suite:
         self.live(release)
 
     def run(self):
-        names = SCENARIOS if self.args.faults else ("burst", "retry-and-cancel", "final-release")
+        names = selected_scenarios(self.args.faults, self.args.scenario)
         try:
             self.preflight()
             for name in names:
@@ -574,10 +609,23 @@ class Suite:
         require(not self.report["restoration_pending"], "service restoration incomplete")
 
 
+def selected_scenarios(faults, requested=None):
+    available = SCENARIOS if faults else ("burst", "retry-and-cancel", "final-release")
+    if not requested:
+        return available
+    require(all(name in available for name in requested),
+            "selected scenario requires --faults")
+    return tuple(name for name in available if name in requested)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--execute", action="store_true", help="allow sandbox pushes")
     parser.add_argument("--faults", action="store_true", help="allow shared service outages on exclusive test instance")
+    parser.add_argument("--scenario", action="append", choices=SCENARIOS,
+                        help="run only selected scenarios; repeat to select multiple")
+    parser.add_argument("--allow-legacy-retry-evidence", action="store_true",
+                        help="allow timestamp-based retry evidence if API lacks attempt_no (non-fault tests only)")
     parser.add_argument("--expect-host", help="explicit confirmation of the test host")
     parser.add_argument("--kubeconfig")
     parser.add_argument("--context")
@@ -591,6 +639,9 @@ def main():
     parser.add_argument("--verify-report", type=Path,
                         help="run only the final frontend/API smoke check from an existing JSON report; creates no pushes")
     args = parser.parse_args()
+    selected_scenarios(args.faults, args.scenario)
+    require(not (args.faults and args.allow_legacy_retry_evidence),
+            "legacy retry evidence is not sufficient for fault tests")
     if args.verify_report:
         require(args.verify_report.is_file(), "report file does not exist: " + str(args.verify_report))
         previous = json.loads(args.verify_report.read_text(encoding="utf-8"))

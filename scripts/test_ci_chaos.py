@@ -17,6 +17,37 @@ setup_spec.loader.exec_module(setup_demo)
 
 
 class ChaosTests(unittest.TestCase):
+    def test_retry_attempt_requires_new_attempt_number(self):
+        before = {"id": 111, "attempt_no": 1}
+        self.assertFalse(chaos.new_retry_attempt(before, dict(before)))
+        self.assertTrue(chaos.new_retry_attempt(before, {"id": 111, "attempt_no": 2}))
+        with self.assertRaises(RuntimeError):
+            chaos.new_retry_attempt(before, {"id": 112, "attempt_no": 2})
+
+    def test_legacy_retry_requires_new_execution_timestamps(self):
+        before = {"id": 111, "attempt_no": None,
+                  "started_at": "2026-12-07T20:43:31.719157Z",
+                  "finished_at": "2026-12-07T20:43:35.23708Z"}
+        after = {"id": 111, "attempt_no": None,
+                 "started_at": "2026-12-07T20:43:40.7125Z",
+                 "finished_at": "2026-12-07T20:43:44.021108Z"}
+        with self.assertRaises(RuntimeError):
+            chaos.new_retry_attempt(before, after)
+        self.assertFalse(chaos.new_retry_attempt(before, before, True))
+        self.assertFalse(chaos.new_retry_attempt(before, {"id": 111}, True))
+        self.assertTrue(chaos.new_retry_attempt(before, after, True))
+        with self.assertRaises(RuntimeError):
+            chaos.new_retry_attempt(before, dict(after, attempt_no=2), True)
+
+    def test_scenario_selection_and_dispatch(self):
+        self.assertEqual(chaos.selected_scenarios(False, ["retry-and-cancel"]),
+                         ("retry-and-cancel",))
+        self.assertEqual(chaos.selected_scenarios(False), ("burst", "retry-and-cancel", "final-release"))
+        with self.assertRaises(RuntimeError):
+            chaos.selected_scenarios(False, ["runner-loss"])
+        for name in chaos.selected_scenarios(True):
+            self.assertTrue(callable(getattr(chaos.Suite, name.replace("-", "_"))))
+
     def test_gate_config_preserves_demo(self):
         demo = "stages:\n  build:\n    api: {}\n  deploy:\n    target: demo-multi\n"
         config = chaos.gate_config(55, demo)
