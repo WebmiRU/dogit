@@ -349,18 +349,32 @@ class Suite:
 
     def live(self, release):
         # No PAT or Kubernetes credentials sent to the demo application.
-        # Follow the HTTP -> HTTPS redirect when the operator supplies an HTTP URL.
-        # Keep the last observations so a smoke-test failure is actionable.
+        # The isolated demo Ingress has its own Host rule but no DNS record yet.
+        # Connect to the known Dogit host and route through Ingress using Host.
         observations = []
+        requested = urlsplit(self.args.demo_url.rstrip("/"))
+        origin = urlsplit(self.args.url.rstrip("/"))
+        require(requested.scheme in ("http", "https") and requested.hostname and
+                not any((requested.username, requested.password, requested.path,
+                         requested.query, requested.fragment)), "invalid demo URL")
+        require(origin.hostname, "Dogit origin has no hostname")
+        port = requested.port
+        target_netloc = origin.hostname + (":" + str(port) if port else "")
+        use_host_override = requested.hostname != origin.hostname
 
         def sample():
             for path in ("/build-info.json", "/api"):
-                url = self.args.demo_url.rstrip("/") + path
+                url = (urlunsplit((requested.scheme, target_netloc, path, "", ""))
+                       if use_host_override else self.args.demo_url.rstrip("/") + path)
                 try:
-                    raw = command([self.curl, "-q", "--location", "--max-redirs", "5",
-                                   "--proto-redir", "=http,https", "--fail", "--silent",
-                                   "--show-error", "--max-time", "12",
-                                   "--header", "Cache-Control: no-cache", url], timeout=15)
+                    argv = [self.curl, "-q", "--location", "--max-redirs", "5",
+                            "--proto-redir", "=http,https", "--fail", "--silent",
+                            "--show-error", "--max-time", "12",
+                            "--header", "Cache-Control: no-cache"]
+                    if use_host_override:
+                        argv.extend(["--header", "Host: " + requested.hostname])
+                    argv.append(url)
+                    raw = command(argv, timeout=15)
                     data = json.loads(raw)
                 except (RuntimeError, ValueError) as error:
                     observations.append(f"{path}: {str(error)[:240]}")
