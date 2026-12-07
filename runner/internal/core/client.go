@@ -235,6 +235,12 @@ func (c *Client) JobKey(ctx context.Context, jobID int64) (cloneURL, privateKey,
 	return answer.CloneURL, answer.Key.PrivateKey, answer.Key.Fingerprint, nil
 }
 
+// Bound synchronous best-effort telemetry even if the core Service drops packets.
+// The HTTP client's general timeout is much longer than the execution lease.
+// Critical operations (lease, finish, checkout credentials, artifact reporting)
+// keep their existing policies; a lost log must not prevent a job from finishing.
+const telemetryTimeout = 2 * time.Second
+
 // JobLog appends part of a job's output, tagged with which stream it came from.
 //
 // Sent as it arrives rather than in one piece at the end, because the log is the only thing
@@ -244,6 +250,8 @@ func (c *Client) JobLog(ctx context.Context, jobID int64, stream, text string) e
 	if text == "" {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, telemetryTimeout)
+	defer cancel()
 	return c.post(ctx, jobPath(jobID, "log"), map[string]string{"stream": stream, "text": text}, nil)
 }
 
@@ -256,6 +264,8 @@ func (c *Client) JobProgress(ctx context.Context, jobID int64, phase, message st
 	if phase == "" || message == "" {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, telemetryTimeout)
+	defer cancel()
 	return c.post(ctx, jobPath(jobID, "progress"),
 		map[string]string{"phase": phase, "message": message}, nil)
 }
